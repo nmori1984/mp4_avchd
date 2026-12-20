@@ -5,3 +5,4 @@ __pycache__/
 *.mts
 *.MTS
 tools/
+.venv/

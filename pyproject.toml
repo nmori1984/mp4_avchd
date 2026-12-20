@@ -8,6 +8,9 @@ dependencies = []  # 標準ライブラリのみ。テスト用に pytest と nu
 [dependency-groups]
 dev = ["ruff", "numpy", "pytest"]
 
+[tool.uv]
+package = false  # ライブラリではなくスクリプト集なので、ビルド・インストールしない
+
 [tool.ruff]
 line-length = 140
 target-version = "py310"

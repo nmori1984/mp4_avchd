@@ -24,7 +24,7 @@ ffmpeg と [tsMuxeR](https://github.com/justdan96/tsMuxer) を直接呼び出し
 ```
 git clone https://github.com/nmori1984/mp4_avchd.git
 cd mp4_avchd
-python setup_tools.py    # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します。make があれば `make setup` で、次の開発用ツールもまとめて入ります)
+python setup_tools.py    # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します。`make setup` なら、uv が要りますが、開発用ツールもまとめて入ります)
 ```
 
 `setup_tools.py` は、tsMuxeR 公式リポジトリ (justdan96/tsMuxer、Apache-2.0) のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) をダウンロードして、`tsMuxeR.exe` だけを `tools/` に置きます。
@@ -162,21 +162,27 @@ AC3 のビット列は、multiAVCHD と同じ `faad` + `aften -b 128` を使っ�
 
 ## 開発・テスト
 
+Python のパッケージ管理には [uv](https://docs.astral.sh/uv/) を使います。依存は `pyproject.toml` の `dev` グループ (ruff / pytest / numpy)、版の固定は `uv.lock` です。変換そのものは標準ライブラリだけで動くので、uv は開発・テストにだけ要ります。
+
 ```
-make setup     # 環境構築 (初回だけ): tsMuxeR の取得 + ruff / pytest / numpy を pip で入れる
-make lint      # 構文チェック + ruff
-make test      # pytest。単体テスト + smoke + solfege (約 2 分)。実機は不要
+make install/uv   # uv を入れる (winget)。入れたらターミナルを開き直す
+make setup        # 環境構築 (初回だけ): tsMuxeR の取得 + uv sync で .venv に開発用ツールを入れる
+make lint         # 構文チェック + ruff
+make test         # pytest。単体テスト + smoke + solfege (約 2 分)。実機は不要
 ```
 
 テストのスクリプトもすべて Python で、Git Bash などのシェルは要りません。
 
-- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`python tests/lint.py` / `python -m pytest` を直接実行しても同じです。
-- `make lint` には ruff が、`make test` には pytest と numpy が必要です (どれもテスト用で、変換には不要です)。`make setup` (中身は `python setup_tools.py` と `python -m pip install ruff pytest numpy`) で入ります。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff が PATH に無ければ `python -m ruff`、`uvx` の順で探します。
+- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。
+- make を使わない場合は、次のとおりです。
   ```
-  uv tool install ruff
-  uv run --with pytest --with numpy make test
+  winget install --id astral-sh.uv -e
+  python setup_tools.py
+  uv sync
+  uv run python tests/lint.py
+  uv run pytest
   ```
-- 設定は `pyproject.toml` (ruff と pytest の設定、開発用の依存 `dev` グループ) にあります。
+- uv の設定は `pyproject.toml` にあります (ruff と pytest の設定、`dev` グループ)。このリポジトリはパッケージではないので、`uv sync` はビルドやインストールをせず、依存だけを `.venv` に入れます。
 
 `make test` が実行するテスト (個別には `python -m pytest tests/test_smoke.py` のように実行できます):
 

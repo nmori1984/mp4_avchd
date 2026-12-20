@@ -1,23 +1,29 @@
-# make setup    環境構築: tsMuxeR 2.7.0 を tools/ に取得し (変換に必要)、ruff / pytest / numpy を pip で入れる (テストと lint 用)
+# Python のパッケージ管理は uv (https://docs.astral.sh/uv/)。依存は pyproject.toml の dev グループ、固定は uv.lock。
+#
+# make install/uv  uv を入れる (winget。入れたらターミナルを開き直す)
+# make setup    環境構築: tsMuxeR 2.7.0 を tools/ に取得し (変換に必要)、uv sync で ruff / pytest / numpy を .venv に入れる (テストと lint 用)
 # make lint     構文チェック + ruff
 # make test     pytest: 単体テスト + smoke (ダミー動画の通し確認) + solfege (ド・レ・ミ 20 クリップの測定)。約2分。実機は不要
 # make regress  再生OK済みの出力と、従来方式でバイト比較 (メンテナ向け。T30 と CHILD にデータの場所を指定)
-# どのレシピも python を呼ぶだけで、シェルの機能は使わない (cmd.exe でも動く)
+# どのレシピも uv か python を呼ぶだけで、シェルの機能は使わない (cmd.exe でも動く)
 
-.PHONY: help setup lint test regress
+.PHONY: help install/uv setup lint test regress
 
 help:
-	@echo make setup / make lint / make test / make regress
+	@echo make install/uv / make setup / make lint / make test / make regress
+
+install/uv:
+	winget install --id astral-sh.uv -e
 
 setup:
 	python setup_tools.py
-	python -m pip install ruff pytest numpy
+	uv sync
 
 lint:
-	python tests/lint.py
+	uv run python tests/lint.py
 
 test:
-	python -m pytest
+	uv run pytest
 
 regress:
-	python -m pytest tests/test_regress.py -v
+	uv run pytest tests/test_regress.py -v
