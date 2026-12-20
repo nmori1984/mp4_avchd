@@ -1,38 +1,59 @@
 # mp4_avchd
 
-チャプタ付きの MP4 を、カーナビで再生できる AVCHD フォルダ (`AVCHD/`) に変換するスクリプト集です。
-SD カードのルート直下に `AVCHD` フォルダを置くと、カーナビがビデオとして再生します。
+複数の MP4 を連結し、動画ごとにチャプタを付けた AVCHD フォルダ (`AVCHD/`) に変換するスクリプト集です。
+SD カードのルート直下に `AVCHD` フォルダを置くと、AVCHD 対応のカーナビ (Panasonic CN-R300D で確認) がビデオとして再生し、チャプタ送りで動画の頭に飛べます。
 
-これまで [multiAVCHD](http://www.multiavchd.com/) を GUI で手動操作していた最後の工程を、
-multiAVCHD の内部処理 (tsMuxeR) を直接呼び出す形で自動化しました。
+[multiAVCHD](http://www.multiavchd.com/) の「Panasonic Viera TV / Camcorder (SDHC) (NTSC)」モードで GUI 操作していた処理を、
+ffmpeg と [tsMuxeR](https://github.com/justdan96/tsMuxer) を直接呼び出して自動化しています。multiAVCHD のインストールは不要です。
 
-> **対象は限定的です。** 次の形態の入力だけを想定しており、任意の動画の変換には対応しません。
-> - 映像: 720x480 / 29.97fps / H.264 の 1 本の `output.mp4` (複数動画を連結済み)
-> - 音声: AAC 48kHz ステレオ
-> - チャプタ: `timecode.txt` (1 行 1 チャプタ、`HH:MM:SS.mmm`)
-> - 出力: multiAVCHD の「Panasonic Viera TV / Camcorder (SDHC) (NTSC)」モードと同等の 1 タイトル構成
+> **対象は限定的です。** multiAVCHD の上記モードと同等の、1 タイトル・1 クリップの構成だけを作ります。
+> - 映像: 720x480 / 29.97fps / H.264。入力は 720x480 に拡縮され、16:9 のフラグを付けます
+> - 音声: AC3 128kbps / 48kHz ステレオ
+> - チャプタ: 入力 mp4 1 本につき 1 つ (各動画の頭)
+> - Windows のみ (`tsMuxeR.exe` と Git Bash を使います)
+
+## 必要なもの
+
+- Windows と [Git for Windows](https://gitforwindows.org/) (Git Bash)
+- Python 3.10 以上 (標準ライブラリだけで動きます)
+- ffmpeg / ffprobe (PATH 上。`libx264` と `ac3` エンコーダを含むビルド)
+- tsMuxeR 2.7.0 (次の「セットアップ」で取得します)
+
+## セットアップ
+
+```bash
+git clone https://github.com/nmori1984/mp4_avchd.git
+cd mp4_avchd
+bash setup_tools.sh      # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します)
+```
+
+`setup_tools.sh` は、tsMuxeR 公式リポジトリ (justdan96/tsMuxer、Apache-2.0) のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) をダウンロードして、`tsMuxeR.exe` だけを `tools/` に置きます。
+別の場所の tsMuxeR を使う場合は、`--tsmuxer PATH` か環境変数 `AVCHD_TSMUXER` で指定します。
 
 ## 使い方
 
-従来どおり、作業フォルダ (`00.orig/<分類>/*.mp4` がある場所。例: `20261219.child`) で実行します。
+作業フォルダを作り、変換したい mp4 を `00.orig/<好きな名前のフォルダ>/` に置いて、作業フォルダで `convert.sh` を実行します。
 
 ```bash
-cd 20261219.child
+mkdir work && cd work
+mkdir -p 00.orig/1 && cp /path/to/*.mp4 00.orig/1/
 bash /path/to/mp4_avchd/convert.sh
 ```
 
-1. 各 mp4 を 720x480@29.97 の AVI (rawvideo + PCM、loudnorm 済み) に変換 (mp4 と同じフォルダに作る)
-2. AVI を連結して `output.mp4` を作成し、各動画の開始時刻を `timecode.txt` に出力 (計算方法は下の「チャプタのタイムコード」)
-3. `build_avchd.py` で `03.avchd/AVCHD` を生成。チャプタと出力ファイルを確認する
-4. **3 が成功した場合だけ、1 で作った AVI を削除する** (mp4 の原本や `output.mp4` は削除しない)
+mp4 は、サブフォルダ名と、その中のファイル名の順に連結されます。次の順で処理します。
+
+1. 各 mp4 を 720x480 / 29.97fps の AVI (rawvideo + PCM、音量を `loudnorm` で正規化) に変換します (mp4 と同じフォルダに作ります)。
+2. AVI を連結して `output.mp4` を作り、各動画の開始時刻を `timecode.txt` に書きます。各チャプタの位置にはキーフレームを入れます。
+3. `build_avchd.py` で `03.avchd/AVCHD` を作り、チャプタと出力ファイルを確認します。
+4. **3 が成功した場合だけ、1 で作った AVI を削除します** (入力の mp4 や `output.mp4` は削除しません)。
 
 途中で失敗すると非 0 で終了し、AVI は残ります。原因を直して同じコマンドで再実行できます (AVI は作り直します)。
 
-`03.avchd/AVCHD` を SD カードのルートにコピーしてください。
+できた `03.avchd/AVCHD` を、SD カードのルートにフォルダごとコピーしてください。
 
-### 入力フォルダの指定
+### フォルダの指定
 
-引数 > 環境変数 > 既定 の順で決まります。何も指定しなければ上の従来の動作です。
+引数 > 環境変数 > 既定 の順で決まります。
 
 | 引数 | 環境変数 | 意味 | 既定 |
 |---|---|---|---|
@@ -40,227 +61,151 @@ bash /path/to/mp4_avchd/convert.sh
 | `-w DIR` または位置引数 | `MP4_AVCHD_WORKDIR` | `output.mp4` `avi.txt` `timecode.txt` を作る作業フォルダ | カレントフォルダ |
 | `-o DIR` | `MP4_AVCHD_OUTPUT` | 出力先。`DIR/AVCHD` ができる | `<作業>/03.avchd` |
 | (なし) | `MP4_AVCHD_NOW` | 作成日時を `YYYY-MM-DD,HH:MM:SS` で固定 (回帰テスト用) | 現在時刻 |
+| (なし) | `AVCHD_BUILD_OPTS` | `build_avchd.py` へ渡す追加オプション | なし |
 
 ```bash
-bash /path/to/mp4_avchd/convert.sh /d/videos/work                        # 作業フォルダだけ指定
-bash /path/to/mp4_avchd/convert.sh -i /d/videos/mp4 -w /d/tmp/w -o /d/out # 入力・作業・出力を別々に指定
-MP4_AVCHD_INPUT=/d/videos/mp4 bash /path/to/mp4_avchd/convert.sh          # 環境変数で指定
+bash /path/to/mp4_avchd/convert.sh /d/videos/work                          # 作業フォルダだけ指定
+bash /path/to/mp4_avchd/convert.sh -i /d/videos/mp4 -w /d/tmp/w -o /d/out   # 入力・作業・出力を別々に指定
+MP4_AVCHD_INPUT=/d/videos/mp4 bash /path/to/mp4_avchd/convert.sh            # 環境変数で指定
 ```
 
-相対パスで指定した `-i` `-o` は、コマンドを実行した場所が基準です。
+相対パスで指定した `-i` と `-o` は、コマンドを実行した場所が基準です。
 
-`build_avchd.py` だけを単独で使うこともできます。
+### build_avchd.py を単独で使う
+
+連結済みの `output.mp4` とチャプタの一覧があれば、`build_avchd.py` だけで AVCHD を作れます。
 
 ```bash
-python build_avchd.py output.mp4 timecode.txt 出力先 [--ac3 ファイル] [--now YYYY-MM-DD,HH:MM:SS]
+python build_avchd.py output.mp4 timecode.txt 出力先 [--require-keyframes] [--now YYYY-MM-DD,HH:MM:SS]
 ```
 
-`--ac3` で AC3 音声を直接指定、`--now` で作成日時を固定できます (回帰テスト用)。
+`timecode.txt` は 1 行 1 チャプタ (`HH:MM:SS.mmm`)。先頭は `00:00:00.000` で、以降は増加している必要があります。
+このときチャプタの位置に映像のキーフレームが無いと、カーナビでチャプタが手前にずれます (下の「チャプタの仕組み」)。`--require-keyframes` を付けると、無い場合に警告ではなくエラーにします。
+その他のオプションは `python build_avchd.py -h` を見てください。
 
-## チャプタのタイムコード
+## 仕組み
 
-`make_timecodes.sh` が `avi.txt` の各 AVI の長さ (`ffprobe` の小数 6 桁の文字列) から、各動画の開始位置を決めます。誤差が溜まらないようにしています。
+multiAVCHD のログと出力ファイルを解析して、次の処理を再現しています。
 
-- 長さは整数のマイクロ秒として読み、**整数のまま足します** (浮動小数点を使いません)。開始位置は ffmpeg の concat と同じく、それ以前の長さの合計です。
-- 出力動画は 30000/1001 fps に揃えるので、開始位置は ffmpeg の `fps` フィルタと同じく**最も近いフレーム位置**に丸めます。
-- ミリ秒表記にするときは**切り上げ**ます。切り捨てると、フレーム境界の手前 (= 前の動画の最後のコマ) にチャプタが置かれることがあるためです。
-- 丸めは各チャプタで 1 回だけで、次の位置の計算には持ち越しません。後ろのチャプタほどずれることはありません。
+1. mp4 から映像を mkv に取り出す (ffmpeg)
+2. AAC から AC3 128kbps を作る (ffmpeg)
+3. `tsMuxeR --blu-ray` で BDMV (`.m2ts` / `.clpi` / `.mpls` / `index.bdmv` / `MovieObject.bdmv`) を作る。チャプタは `--custom-chapters` で渡す
+4. AVCHD 向けの後処理。これが無いとカーナビで「サポートされているデータがありません」と表示されます
+   - 全ファイルのバージョン文字列を `0200` から `0100` に変更
+   - `CPI` に 94 バイトの固定拡張データを追加し、ClipInfo のアスペクト比を 16:9 (`0x30`) に揃える
+   - `MPL` に `PLEX` 拡張 (作成日時、タイトル、チャプタ名 `HH:MM:SS`) を追加
+   - `INDEX.BDM` と `MOVIEOBJ.BDM` は固定テンプレート (`INDEX.BDM` は日時のみ可変)
+   - 8.3 形式のファイル名 (`.MTS` `.CPI` `.MPL` `.BDM`) にして `BACKUP/` にも同じものを置く
+   - `IISVPL/00000.VPL` は `MPL` のコピー、`details.txt` を生成
+5. `AVCHDTN` (サムネイル DB) と `HDAVCTN` は、固定ファイルをコピー
+
+`templates/` の中身は、multiAVCHD が 30 秒・2 チャプタの動画から出力したファイルの一部です。サムネイルは別の動画のものなので、カーナビのメニュー画像は実際の映像と一致しませんが、再生には影響しません。
+
+同じ入力・同じ AC3 音声・同じ作成日時なら、`AVCHD` フォルダ内の全ファイルが multiAVCHD の出力と**バイト単位で一致**することを確認しています (`multiAVCHD.log` / `.mpf` を除く)。ただし tsMuxeR 2.7.0 を使う既定の構成では、tsMuxeR 1.10.6 (multiAVCHD 同梱) と出力が少し違います。違いは次のとおりで、`build_avchd.py` が吸収します。
+- CLPI の末尾に空の拡張領域が付く
+- アスペクト比のバイト位置が 2 バイトずれる (パターンで探して `0x30` にします)
+- PAT/PMT/PCR パケットの挿入頻度が違う
+- MPLS の値が一部違う
+
+### チャプタの仕組み
+
+**キーフレーム。** カーナビは、チャプタの位置ではなく**その直前のキーフレーム**から再生を始めます。x264 の既定では、キーフレームは 250 フレーム (約 8.34 秒) ごとにしか入りません。クリップの頭がキーフレームでないと、チャプタは前のクリップの終わりに着地します (検証では最大 8 秒近く手前)。
+そこで `convert.sh` は、最終のエンコードで各チャプタの位置に IDR フレームを強制的に入れます (`-force_key_frames`)。`build_avchd.py --require-keyframes` で、チャプタ位置にキーフレームが無いと失敗します。
+
+**タイムコード。** `make_timecodes.sh` が、各 AVI の長さから開始位置を決めます。誤差が溜まらないようにしています。
+- 長さを整数のマイクロ秒として読み、整数のまま足します。浮動小数点は使いません。
+- 開始位置は、30000/1001 fps のフレーム格子の、最も近いフレーム位置に丸めます (ffmpeg の `fps` フィルタと同じです)。
+- ミリ秒表記にするときは切り上げます。切り捨てると、フレーム境界の手前 (前の動画の最後のコマ) にチャプタが置かれることがあるためです。丸めは各チャプタで 1 回だけで、後ろのチャプタほどずれることはありません。
 - `convert.sh` は、合計の長さと `output.mp4` の映像の長さを突き合わせ、0.1 秒以上違えば AVI を残して中断します。
 
-確認 (実データの先頭 3 本を 20.0 / 25.9 / 30.8 秒に切り出したもの): 変更前の方式でも、映像のシーンの切れ目 (20.02 秒など) とチャプタは一致し、累積するずれは見つかりませんでした。
-変更前は浮動小数点の小数 6 桁で足して、ミリ秒を切り捨てていました。その差は 1ms 以下ですが、境界の手前側にずれる向きでした。変更後は合計が `output.mp4` の映像の長さと 0µs 差で一致し (`76743333us`)、チャプタは `00:00:00.000` / `00:00:20.020` / `00:00:45.913` です (変更前は 3 つ目が `45.912`)。
-フレーム境界の ±0.5ms を実機のチャプタ送りで区別することはできないので、実機での確認対象は、各チャプタが次の動画の頭の絵に飛ぶことです。
+**音声の同期。** 各 AVI の音声は、映像より最大 1024 サンプル (約 21ms) 短くなります。連結のときにこの隙間を埋めないと、音声だけが前に詰まり、後ろのクリップほど音が映像より早くなります (20 クリップの検証では 20 本目で 155ms)。`convert.sh` は、連結のときに `aresample=async=1:min_hard_comp=0.0001:first_pts=0` で、音声を映像側の時刻に合わせて隙間を無音で埋めます。残るずれは -17〜+6ms で、累積しません (AC3/AAC の 1 フレームは 21〜32ms)。
 
-### チャプタ位置のキーフレーム (2026-12-20 に修正)
+### multiAVCHD の部品を使う (従来構成)
 
-カーナビはチャプタ位置ではなく、**その直前のキーフレーム**から再生を始めます。x264 の既定ではキーフレームは 250 フレーム (約 8.34 秒) ごとにしか入らないので、クリップの頭が自然にキーフレームにならない限り、チャプタは前のクリップの終わりに着地します。
-ド・レ・ミの検証用動画 (20 クリップ) を CN-R300D で再生したところ、2 番目のチャプタは前のクリップの末尾約 2 秒、3 番目は約 5 秒、4 番目は約 7 秒の位置から再生されました。キーフレームの位置 (8.34 / 16.68 / 25.02 / 33.37 秒) とチャプタ (10.911 / 21.822 / 32.733 秒) の差 (2.6 / 5.1 / 7.7 秒) と一致します。
-音の頭と映像の頭は PC での測定でチャプタと一致しており、原因は着地位置だけでした。曲の切り替わりで x264 が自然にキーフレームを入れる実データでは、目立たなかった可能性があります。
-実際に、変更前の方式で作った `20261219.child/03.avchd` (再生確認済み) は、14 チャプタ中 6 個 (3, 6, 7, 8, 10, 12 番目) がキーフレームの位置になく、最大 4.87 秒手前から再生される構造でした。
+mkv への変換、AC3 の作成、tsMuxeR は、multiAVCHD 同梱のものでも動かせます。multiAVCHD をインストール済みの場合に、同じ出力をバイト単位で再現するためのものです。
 
-`convert.sh` は、最終のエンコードで各チャプタ位置に**キーフレーム (IDR) を強制的に入れます** (`-force_key_frames`。時刻はチャプタの 1ms 手前で、チャプタの直後のフレームが最初の「時刻以降」のフレームになります)。
-さらに `build_avchd.py --require-keyframes` で、チャプタ位置にキーフレームが無いと失敗し、AVI を残します (`--require-keyframes` を付けない単独実行では警告のみ)。
-`tests/solfege_check.py` も、すべてのチャプタ位置にキーフレームがあることを確認します (R1 相当では 18 個が NG、修正後は 0 個)。
-実機 (CN-R300D) での確認: キーフレームを入れた版 (R2) は、先頭を含め 20 個のチャプタすべてで、頭から「ド・レ・ミ」が正しく流れました (下の「ド・レ・ミ 20 クリップの確認」)。
-ただし 2 番目以降のチャプタでは、頭の約 0.1 秒間、前のクリップの終わりの音 (ミ) が鳴ります (下の「制限」)。
+| 部品 | 既定 | multiAVCHD 同梱の部品を使うとき |
+|---|---|---|
+| mp4 -> mkv | `ffmpeg -c copy` | `--mkv mkvmerge` |
+| AAC -> AC3 | `ffmpeg -c:a ac3 -b:a 128k` | `--audio aften` (faad + aften) |
+| tsMuxeR | 2.7.0 (`tools/`) | `--tsmuxer C:\multiAVCHD\tools\tsMuxeR.exe` (1.10.6) |
 
-### 音と映像のずれ (2026-12-20 に修正)
+`MULTIAVCHD_TOOLS` (既定 `C:\multiAVCHD\tools`) は、この構成のときだけ使います。`convert.sh` では `AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer ..."` で渡します。
+AC3 のビット列は、multiAVCHD と同じ `faad` + `aften -b 128` を使っても、multiAVCHD の出力とは一致しませんでした (どちらも有効な AC3 128kbps で、再生には影響しません)。
 
-各 AVI の音声は、映像より最大 1024 サンプル (約 21ms) 短くなります。連結のときにこの隙間を埋めないと、音声だけが前に詰まり、**後ろのクリップほど音が映像より早く**なります。
-ド・レ・ミの検証用動画 (20 クリップ、約 293 秒) で測ると、20 本目で音が映像より 155ms 早くなっていました (1 クリップあたり約 8ms)。チャプタ位置 (映像) は正しく、音だけが累積してずれていました。
-`convert.sh` の連結で `-af aresample=async=1:min_hard_comp=0.0001:first_pts=0` を指定し、音声を映像側のタイムスタンプに合わせて隙間を無音で埋めるようにしました。修正後は音のずれが -17〜+6ms に収まり、累積しません (AAC/AC3 の 1 フレーム = 21〜32ms の粒度の範囲です)。
+## 動作確認
+
+| 項目 | 内容 |
+|---|---|
+| OS | Windows 11 Home 10.0.26300 |
+| シェル / Python | Git Bash、Python 3.10.10 |
+| ffmpeg | 2023-07-19 git-efa6cec759 (gyan.dev full build)。AC3 のバイト列はエンコーダのバージョンで変わります |
+| tsMuxeR | 2.7.0 (既定)。1.10.6 (multiAVCHD v4.1 build 771 同梱) も確認 |
+| カーナビ | Panasonic CN-R300D |
+| SD カード | 8GB、FAT32 |
+
+実機 (CN-R300D) で確認した結果です。
+
+| 内容 | 結果 |
+|---|---|
+| multiAVCHD 製 (30 秒 / 2 チャプタ) | 再生OK |
+| 従来構成 (aften / mkvmerge / tsMuxeR 1.10.6) の出力 (30 秒 / 2 チャプタと、約 44 分 / 14 チャプタ) | 再生OK |
+| 既定の構成 (ffmpeg の AC3 と mkv、tsMuxeR 2.7.0)。75 秒・3 チャプタのテスト映像 | 再生OK、チャプタ送り・音もOK。途中の構成 (AC3 だけ ffmpeg、tsMuxeR だけ 2.7.0 など) も同様 |
+| ド・レ・ミ 20 クリップ (下記) の、チャプタ位置にキーフレームが無い版 | **NG**: 2 番目のチャプタは前のクリップの末尾約 2 秒前、3 番目は約 5 秒前、4 番目は約 7 秒前から再生された |
+| 同、各チャプタ位置にキーフレームを入れた版 (現在の仕様) | **OK**: 先頭を含め 20 個すべてで、頭から「ド・レ・ミ」が正しく流れた (ただし下の「制限」の 0.1 秒を除く) |
+| チャプタがすべて `00:00:00.000` の `timecode.txt` | NG (再生できない)。現在は不正なチャプタを拒否します |
+| tsMuxeR の出力をそのまま使った (後処理なし) | NG (「サポートされているデータがありません」) |
+
+**ド・レ・ミ 20 クリップ**: ド (1 秒・赤画面・262Hz)、レ (1 秒・緑・294Hz)、ミ (20 秒・青・330Hz) の動画を 20 本に複製し、10.9 秒 ×5、14.9 秒 ×5、13.9 秒 ×5、18.9 秒 ×5 に切り出して連結した約 293 秒・20 チャプタの動画です (`tests/solfege.sh`)。チャプタ送りで、どこでも頭から「ド・レ・ミ」が 1 秒間隔で始まるはずです。
+
+約 44 分の実データを、既定の構成で作った出力の実機確認はしていません。
 
 ## 開発・テスト
 
 ```bash
 make lint      # 構文チェック + ruff (Python) + shellcheck (シェル)
-make test      # ダミー動画での通し確認 (smoke) + ド・レ・ミ 20 クリップの測定 (solfege)。約 2 分。実データ・実機は不要
-make regress   # 再生OK済みの出力 (この PC のデータが必要) と、従来方式でバイト比較
+make test      # ダミー動画での通し確認 (smoke) + ド・レ・ミ 20 クリップの測定 (solfege)。約 2 分。実機は不要
 ```
 
-`make` が無い場合 (Windows では既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`bash tests/lint.sh` / `bash tests/run_tests.sh` / `bash tests/regress.sh` を直接実行しても同じです。
+- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`bash tests/lint.sh` / `bash tests/run_tests.sh` を直接実行しても同じです。
+- `make lint` には ruff と shellcheck が、`make test` には numpy が必要です (どれもテスト用で、変換には不要です)。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff / shellcheck が PATH に無ければ `uvx` 経由で探します。
+  ```bash
+  uv tool install ruff
+  uv tool install shellcheck-py
+  uv run --with numpy make test
+  ```
+- 設定は `pyproject.toml` (ruff の設定と開発用の依存 `dev` グループ) にあります。
 
-開発用ツール: ruff と shellcheck (`make lint`)、numpy (`make test` の測定)。Python は標準ライブラリだけで動き、これらはテスト用です。[uv](https://docs.astral.sh/uv/) を使う場合:
+`make test` の内容 (個別にも実行できます):
 
 ```bash
-uv tool install ruff
-uv tool install shellcheck-py
-uv run --with numpy make test      # numpy を一時的に使う
+bash tests/smoke.sh 作業フォルダ       # ダミーの mp4 3 本 (20.0 秒 / 25.9 秒 / 30.8 秒、29.97 / 23.976 / 29.97fps) から convert.sh を通しで実行 (約 20 秒)
+bash tests/solfege.sh 作業フォルダ     # ド・レ・ミ 20 クリップ (約 1 分) -> AVCHD。実機のチャプタ送りの確認用
+python tests/solfege_check.py 作業フォルダ/out/AVCHD 作業フォルダ/work/timecode.txt   # その出力をデコードして、各チャプタの映像・音・キーフレームの位置を測る
 ```
 
-`make lint` は ruff / shellcheck が PATH に無ければ `uvx` 経由で探します。`pyproject.toml` に ruff の設定と開発用の依存 (`dev` グループ) があります。
+- `smoke.sh` が確認すること: 成功時に AVI が消え、入力 mp4 は残る / `timecode.txt` が 0・約 20・約 45 秒で、合計が `output.mp4` の映像の長さと 1 フレーム以内で一致する / MPL のチャプタ名 / `build_avchd.py` を失敗させると非 0 で終わり AVI が残る / multiAVCHD が無い状態でも通る。`BASELINE_REF=<git の ref>` を付けると、その版の `build_avchd.py` (multiAVCHD 同梱の部品を使う版に限る) の出力ともバイト比較します。
+- `solfege_check.py` が確認すること: すべてのチャプタ位置にキーフレームがある / 映像の頭がチャプタの直後 (0〜1 フレーム未満) / 音の頭がチャプタの ±40ms 以内 / 後ろのチャプタほどずれが増えない。
 
-個別のスクリプト:
-
-```bash
-bash tests/smoke.sh 作業フォルダ        # 20 秒 / 25 秒 / 30 秒のダミー mp4 から convert.sh を通しで実行 (約 20 秒)
-BASELINE_REF=main bash tests/smoke.sh   # 加えて、git の ref の build_avchd.py (従来方式) と、従来方式を指定した出力をバイト比較
-bash tests/solfege.sh 作業フォルダ      # ド・レ・ミ 20 クリップ (約 1 分) -> AVCHD。実機のチャプタ送り用
-python tests/solfege_check.py 作業フォルダ/out/AVCHD 作業フォルダ/work/timecode.txt   # その出力をデコードして、各チャプタの映像・音・キーフレームを測る
-```
-
-`smoke.sh` は、実データの先頭 3 本を 20.0 秒 (29.97fps) / 25.9 秒 (23.976fps) / 30.8 秒 (29.97fps) に切り出した条件を、合成映像で再現して使います。確認すること: 成功時に AVI が消え、入力 mp4 は残る / `timecode.txt` が 0・約 20・約 45 秒 で、合計が `output.mp4` の映像の長さと 1 フレーム以内で一致する / MPL のチャプタ名 / `build_avchd.py` を失敗させると非 0 で終わり AVI が残る / multiAVCHD が無い状態 (`MULTIAVCHD_TOOLS` を存在しない場所にして) でも通る。
-
-## multiAVCHD なしで動かす (既定)
-
-multiAVCHD のインストールは不要になりました。置き換えた部分は次のとおりです。
-
-| 部品 | 従来 (multiAVCHD 同梱) | 現在の既定 |
-|---|---|---|
-| mp4 -> mkv | mkvmerge 2.5.3 | `ffmpeg -c copy` |
-| AAC -> AC3 | faad 2.7 + aften | `ffmpeg -c:a ac3 -b:a 128k` |
-| tsMuxeR | 1.10.6 | 公式ビルド 2.7.0 (`bash setup_tools.sh` で `tools/` に取得。SHA256 を確認する) |
-
-従来の構成は `--audio aften --mkv mkvmerge` と `--tsmuxer <1.10.6 の tsMuxeR.exe>` で再現できます。
-`MULTIAVCHD_TOOLS` (既定 `C:\multiAVCHD\tools`) は、この従来方式のときだけ使います。
-
-tsMuxeR 2.7.0 の出力は 1.10.6 と構造が少し違います (CLPI の末尾に空の拡張領域が付く、アスペクト比のバイト位置が2バイトずれる、PAT/PMT/PCR の挿入頻度が違う、MPLS の値が一部違う)。
-`build_avchd.py` はこれを吸収して、multiAVCHD 互換の後処理を行います。出力は従来方式とバイト一致しません。tsMuxeR の公式リポジトリは 2025-04 にアーカイブされており、これ以上の更新はありません。
-
-Python のパッケージで tsMuxeR の代わりになるものがあるかも調べましたが、BDMV (CLPI/MPLS) を書ける PyPI パッケージは見つかりませんでした
-(`pympls` は読み取り専用、`pymkv` は mkvmerge の呼び出しラッパー、`av` は ffmpeg の結合)。このため tsMuxeR は引き続き外部の実行ファイルです。
-
-## 必要なもの
-
-- Windows + Git Bash (`convert.sh` が `awk` を使います。`bc` は不要です)
-- Python 3
-- ffmpeg / ffprobe (PATH 上)
-- tsMuxeR 2.7.0: `bash setup_tools.sh` で `tools/tsMuxeR.exe` に取得します (取得元: justdan96/tsMuxer の GitHub リリース)。
-  別の場所に置いた場合は `--tsmuxer` か環境変数 `AVCHD_TSMUXER` で指定します。
-- multiAVCHD は不要です (従来方式を再現するときだけ必要。上記)。
-
-## 変換の仕組み
-
-multiAVCHD のログと出力ファイルを解析して、次の処理を再現しています (下は従来方式の説明です。現在の既定との違いは上の表のとおりです)。
-
-1. mp4 を mkv に変換 (既定は ffmpeg。従来は multiAVCHD と同じ mkvmerge)
-2. AAC から AC3 (128kbps) を作る (既定は ffmpeg。従来は faad + aften)
-3. `tsMuxeR --blu-ray` で BDMV (`.m2ts` / `.clpi` / `.mpls` / `index.bdmv` / `MovieObject.bdmv`) を作成。チャプタは `--custom-chapters` で渡す
-4. AVCHD 向けに後処理 (これが無いとナビで「サポートされているデータがありません」と表示された)
-   - 全ファイルのバージョン文字列を `0200` から `0100` に変更
-   - `CPI` に 94 バイトの固定拡張データを追加し、ClipInfo のアスペクト比を 16:9 (`0x30`) に揃える。tsMuxeR は入力の SAR によって 4:3 (`0x20`) か 16:9 を出すので、どちらでも 16:9 にする
-   - `MPL` に `PLEX` 拡張 (作成日時、タイトル、チャプタ名 `HH:MM:SS`) を追加
-   - `INDEX.BDM` と `MOVIEOBJ.BDM` は固定テンプレート (`INDEX.BDM` は日時のみ可変)
-   - 8.3 形式のファイル名 (`.MTS` `.CPI` `.MPL` `.BDM`) にして `BACKUP/` にも同じものを置く
-   - `IISVPL/00000.VPL` は `MPL` のコピー、`details.txt` を生成
-5. `AVCHDTN` (サムネイル DB) と `HDAVCTN` は multiAVCHD 出力から取り出した固定ファイルをコピー
-
-`templates/` の中身は、multiAVCHD が 30 秒・2 チャプタの動画から出力したファイルの一部です。
-サムネイルは別の動画のものなので、ナビのメニュー画像は実際の映像と一致しませんが、再生には影響しませんでした。
-
-### multiAVCHD との一致度
-
-同じ入力・同じ AC3 音声・同じ作成日時を与えると、`AVCHD` フォルダ内の全ファイルが multiAVCHD の出力と**バイト単位で一致**します
-(`multiAVCHD.log` / `.mpf` を除く)。
-
-唯一再現できていないのは AC3 音声のビット列です。multiAVCHD と同じ `faad` + `aften -b 128` を使っていますが、
-符号化結果が一致するオプションは見つかりませんでした (どちらも有効な AC3 128kbps で、再生には影響しませんでした)。
-
-## 動作確認した環境
-
-| 項目 | 内容 |
-|---|---|
-| OS | Windows 11 Home 10.0.26300 |
-| シェル / Python | Git Bash、Python 3.10.10 (`awk` を使用) |
-| ffmpeg | 2023-07-19 git-efa6cec759 (gyan.dev full build) |
-| tsMuxeR (現在の既定) | 2.7.0 (公式ビルド win64) |
-| multiAVCHD | v4.1 (build 771)。同梱 tsMuxeR 1.10.6、aften (SVN)、faad 2.7 |
-| 出力モード (multiAVCHD) | Panasonic Viera TV / Camcorder (SDHC) (NTSC) |
-| カーナビ | Panasonic CN-R300D |
-
-### バイト比較による回帰確認 (2026-12-20)
-
-実機確認は時間がかかるため、`build_avchd.py` の出力を、再生OK済みの出力とバイト比較して確認します (`bash tests/regress.sh`)。
-作成日時は `--now` で固定し、`diff -r` で全ファイルを比較します。
-
-| 比較対象 | `--now` | 結果 |
-|---|---|---|
-| 30 秒版 `sd/A_ref1_control` (multiAVCHD 製) | 2026-12-19,12:09:33 (`--ac3` に multiAVCHD の AC3) | 全ファイル一致 |
-| 30 秒版 `sd/B_rebuild_refaudio` | 同上 | 全ファイル一致 |
-| 30 秒版 `sd/C_rebuild_own` | 2026-12-19,12:26:45 | 全ファイル一致 |
-| 30 秒版 `sd/D_full_44min` | 2026-12-19,12:26:46 | `STREAM/00000.MTS` 以外は一致。MTS は不一致 (下記) |
-| `20261219.child/03.avchd` | 2026-12-20,10:46:01 | 全ファイル一致 |
-
-- `sd/D_full_44min` の MTS が一致しないのは、このスクリプトの変更が原因ではありません。D を作った後 (2026-12-19 13:42) に `20261219.child/output.mp4` が作り直されていて、D の入力 (当時の `output.mp4`) が残っていないためです。変更前のスクリプトでも同じ結果で、変更前後の出力は一致しました。D と同じ長さ・構成の出力としては、`20261219.child/03.avchd` (一致) を基準にしています。
-- 上記とは別に、`20261219.child` の `00.orig` を複製して `convert.sh` を最初から最後まで実行し (`MP4_AVCHD_NOW=2026-12-20,10:46:01`)、`avi.txt`、`timecode.txt`、`output.mp4`、`03.avchd` がすべて元と一致すること、AVI が 14 個とも削除されることを確認しました。
-- 一致するのは、再生OKだった出力と同じバイト列が得られるということです。この版のスクリプトで作った SD カードでの実機再生は、下の表のとおり確認済みです。
-
-### 再生確認の結果 (2026-12)
-
-上の回帰確認の基準に使った出力です。CN-R300D に SD カードで入れて、次のすべてが再生できました。
-
-| 内容 | 対応する出力 | 結果 |
-|---|---|---|
-| multiAVCHD 製 (30 秒 / 2 チャプタ) | `sd/A_ref1_control` | 再生OK |
-| 本ツールで再構築 (音声は multiAVCHD と同じ AC3) | `sd/B_rebuild_refaudio` | 再生OK |
-| 本ツールで再構築 (音声は faad + aften で生成) | `sd/C_rebuild_own` | 再生OK |
-| 本ツールで作成 (約 44 分 / 14 チャプタ) | `sd/D_full_44min` | 再生OK |
-| `convert.sh` 一式で mp4 から作成 (約 44 分 / 14 チャプタ、2026-12-20) | `20261219.child/03.avchd` | 再生OK |
-| AVI 自動削除・入力フォルダ指定を加えた版 (2026-12-20) の `convert.sh` で作成 | (上と同じ内容が得られることをバイト比較で確認) | 再生OK (実機確認済み) |
-
-multiAVCHD なしの構成の確認 (2026-12-20、75 秒のダミー映像・3 チャプタ、CN-R300D):
-
-| 構成 | 結果 |
-|---|---|
-| P0: 従来方式 (aften / mkvmerge / tsMuxeR 1.10.6) | 再生OK |
-| P1: 音声のみ ffmpeg の AC3 | 再生OK |
-| P2: P1 + tsMuxeR 2.7.0 | 再生OK |
-| P3: P2 + mp4 -> mkv も ffmpeg (= 現在の既定。multiAVCHD 不要) | 再生OK |
-| P4: P1 + mp4 -> mkv のみ ffmpeg (tsMuxeR は 1.10.6) | 再生OK |
-
-- P0 から P4 のすべてで、チャプタ送りと音の内容も確認済みです。
-- 約 44 分の実データを現在の既定の構成で作った出力の実機確認は、まだ行っていません (ダミー映像でのバイト比較と再生のみ)。
-- 現在の既定の出力が P3 とバイト一致することを確認しました。AC3 は ffmpeg のエンコーダの出力なので、ffmpeg のバージョンが変わるとバイト列は変わります。
-
-- 「AVI 自動削除・入力フォルダ指定を加えた版」の行は、この版のスクリプトで作った出力を CN-R300D で再生して確認したものです。再生した動画の長さ・チャプタ数・SD カードの記録は残していません。
-- チャプタ頭出しの確認は、次の表のとおりです。以前の確認 (P0〜P4、Q1) は、チャプタ位置にキーフレームが無い出力でした。「チャプタ送りは確認済み」と報告された P0〜P4 も、着地位置が前のクリップの終わりにずれていたかどうかは区別できていません。
-- SD カードは 8GB の FAT32 です (ド・レ・ミの確認時)。
-
-### ド・レ・ミ 20 クリップの確認 (2026-12-20、CN-R300D)
-
-ド (1 秒・赤・262Hz)、レ (1 秒・緑・294Hz)、ミ (20 秒・青・330Hz) の動画を 20 本に複製し、10.9 秒 ×5、14.9 秒 ×5、13.9 秒 ×5、18.9 秒 ×5 に切り出して連結した約 293 秒・20 チャプタの動画です (`tests/solfege.sh`)。チャプタ送りをすると、どこでも頭から「ド・レ・ミ」が 1 秒間隔で始まるはずです。
-
-| 版 | 内容 | PC での測定 | 実機 |
-|---|---|---|---|
-| Q1 | 実データの先頭 3 本を 20.0 / 25.9 / 30.8 秒に切り出し (3 チャプタ) | (キーフレームの測定は未実施) | 問題を感じなかった (はっきりした確認ではない) |
-| R0 | 音が累積してずれる版 (音の修正前) | 音が 20 本目で映像より 155ms 早い。キーフレームの無いチャプタ 18 個 | R1 と合わせて「微妙」と報告 (下の NG と同じ症状。R0 と R1 の音の差は個別には記録していない) |
-| R1 | 音のずれを直した版 | 音は ±20ms 以内。キーフレームの無いチャプタが 18 個 | **NG**: 2 番目は前のクリップの末尾約 2 秒前、3 番目は約 5 秒前、4 番目は約 7 秒前から再生された (5 番目以降は未確認) |
-| R2 | 各チャプタ位置にキーフレームを入れた版 | キーフレームの無いチャプタ 0 個。映像の頭-チャプタ 0〜-0.9ms、音 -17〜+6ms | **OK**: 先頭は正常。2〜20 番目は、頭で約 0.1 秒だけミが鳴ってから、ド・レ・ミが正しく流れた |
-
-- `timecode.txt` のチャプタがすべて `00:00:00.000` の出力 (Git Bash に `bc` が無く `make_timecodes.sh` が失敗) は再生できませんでした。現在の `make_timecodes.sh` は `bc` も `awk` も使わず (bash の整数演算のみ)、`build_avchd.py` も不正なチャプタを拒否します。
-- tsMuxeR をそのまま使っただけの出力 (バージョン `0200` のまま、拡張データなし) は、5 通りとも「サポートされているデータがありません」と表示されて再生できませんでした。
+**回帰テスト (`make regress`)**: 再生確認済みの出力とバイト比較する、メンテナ向けのテストです。比較対象 (multiAVCHD で作った出力など) はこのリポジトリに含まれないので、環境変数 `T30` (30 秒版) と `CHILD` (44 分版) で場所を指定します (必要なファイルは `tests/regress.sh` の先頭を見てください)。
 
 ## 制限
 
-- `build_avchd.py` はタイトル名が `output` (入力ファイル名 `output.mp4`) であることを前提にしています。別名にすると `MPL` の長さフィールドがずれる可能性があります。
-- `convert.sh` が作る AVI は、入力 mp4 と同じフォルダに一時的にできます (サイズが大きいので、入力フォルダに空きが必要です)。成功時に削除するのは、その実行で作った AVI だけです。
+- `build_avchd.py` は、タイトル名が `output` (入力ファイル名 `output.mp4`) であることを前提にしています。別名にすると `MPL` の長さフィールドがずれる可能性があります。`convert.sh` は常に `output.mp4` を使います。
+- 2 番目以降のチャプタでは、頭の約 0.1 秒間、前のクリップの終わりの音が鳴ります。PC での測定では、音の頭はチャプタの ±20ms 以内です。MTS 内で音声が映像より先に多重化されていて、カーナビがチャプタ位置のキーフレームから読み始めたとき、映像より早い時刻の音声も再生しているためと推測しています (未確認)。
+- 1 本のクリップ・1 タイトルのみです。ファイルが 4GB を超える場合の分割には対応していません。
+- サムネイルは固定です (上記)。
+- `convert.sh` が作る AVI は、入力 mp4 と同じフォルダに一時的にできます。サイズが大きいので、入力フォルダに空きが必要です。
 - mp4 のファイル名に `'` が含まれると、`ffmpeg` の連結リストに書けないため `convert.sh` は中断します。
-- `build_avchd.py` は、チャプタが不正 (先頭が 0 でない、増加していない) な場合と、出力ファイルやチャプタ名が確認できない場合に非 0 で終了します。このとき `convert.sh` は AVI を削除しません。
-- 2 番目以降のチャプタでは、頭の約 0.1 秒間、前のクリップの終わりの音が鳴ります (R2 で確認)。PC での測定では、音の頭はチャプタの ±20ms 以内なので、MTS 内で音声が映像より先に多重化されていて、カーナビがチャプタ位置のキーフレームから読み始めたとき、映像より早い時刻の音声パケットも再生しているためと推測しています (原因は未確認)。回避策の案: (a) 各クリップの末尾の約 0.15 秒を無音にする、(b) tsMuxeR の音声の多重化位置を調べる。いずれも未実施です。
-- 1 本のクリップ・1 タイトルのみ。ファイルが 4GB を超える場合の分割には対応していません。
-- サムネイルは固定 (上記)。
+- 入力 mp4 の音量は `loudnorm` で正規化されます。
 
-## 免責
+## 免責とライセンス
 
-`convert.sh` は、成功時に自分が作った AVI を削除します。入力の mp4 は削除しませんが、`-o` `-w` に既存のフォルダを指定すると、中身が上書きされることがあります (`<出力>/AVCHD` は作り直します)。
-`templates/` には multiAVCHD が出力したデータの一部が含まれます。tsMuxeR は同梱せず、`setup_tools.sh` が公式リリース (justdan96/tsMuxer 2.7.0、Apache-2.0) から取得します。従来方式の mkvmerge / faad / aften / tsMuxeR 1.10.6 も同梱しておらず、使う場合は各自の multiAVCHD から利用します。
+このスクリプト集は無保証です。作成した SD カードの再生は、お使いのカーナビ・SD カードで必ず確認してください。
+
+`convert.sh` は、成功時に、その実行で作った AVI を削除します。入力の mp4 は削除しませんが、`-o` や `-w` に既存のフォルダを指定すると、中身が上書きされることがあります (`<出力>/AVCHD` は作り直します)。
+
+`templates/` には、multiAVCHD が出力したデータの一部が含まれます。tsMuxeR は同梱せず、`setup_tools.sh` が公式リリース (justdan96/tsMuxer 2.7.0、Apache-2.0) から取得します。tsMuxeR の公式リポジトリは 2025 年 4 月にアーカイブされており、更新は止まっています。
+multiAVCHD 同梱の mkvmerge / faad / aften / tsMuxeR 1.10.6 は同梱しておらず、使う場合は各自の multiAVCHD から利用します。
+
+このリポジトリは [Apache License 2.0](LICENSE) です。

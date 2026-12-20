@@ -2,11 +2,12 @@
 # build_avchd.py の出力を、再生OK済みの出力とバイト比較する回帰テスト(作成日時は --now で固定)。
 #   bash tests/regress.sh [出力先(省略時は一時フォルダ)]
 # 環境変数: T30=30秒版のフォルダ(output.mp4, timecode.txt, t/ref.ac3, sd/ がある場所)
-#           CHILD=20261219.child フォルダ
+#           CHILD=44分版の作業フォルダ(output.mp4, timecode.txt, 03.avchd がある場所)
+# どちらも、このリポジトリには含まれないデータです(メンテナ向け)。
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-T30="${T30:-/c/Users/mona/workspace/hack_avchd/test30}"
-CHILD="${CHILD:-/c/Users/mona/Documents/car_video/20261219.child}"
+T30="${T30:?T30 に 30 秒版のフォルダを指定してください}"
+CHILD="${CHILD:?CHILD に 44 分版の作業フォルダを指定してください}"
 OUT="${1:-$(mktemp -d)}"
 fail=0
 cmp_dir() { # 名前 新 基準

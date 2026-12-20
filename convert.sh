@@ -1,6 +1,6 @@
 #!/bin/bash
 # 使い方:
-#   cd 作業フォルダ && bash /path/to/mp4_avchd/convert.sh          # 従来どおり(作業フォルダの 00.orig/*/*.mp4 を使う)
+#   cd 作業フォルダ && bash /path/to/mp4_avchd/convert.sh          # 作業フォルダの 00.orig/*/*.mp4 を使う
 #   bash /path/to/mp4_avchd/convert.sh [-i 入力フォルダ] [-w 作業フォルダ] [-o 出力フォルダ] [作業フォルダ]
 #
 #   -i / 環境変数 MP4_AVCHD_INPUT   mp4 のあるフォルダ。<入力>/*/*.mp4、無ければ <入力>/*.mp4 (既定: <作業>/00.orig)
@@ -46,7 +46,7 @@ if [ -n "$WORKDIR" ]; then
   [ -d "$WORKDIR" ] || { echo "作業フォルダがありません: $WORKDIR" >&2; exit 1; }
   cd "$WORKDIR"
 fi
-# 指定が無ければ従来どおり、作業フォルダ内の 00.orig (相対パスのまま) と 03.avchd
+# 指定が無ければ、作業フォルダ内の 00.orig (相対パスのまま) と 03.avchd
 INPUT="${INPUT:-00.orig}"
 OUTPUT="${OUTPUT:-03.avchd}"
 [ -d "$INPUT" ] || { echo "入力フォルダがありません: $INPUT" >&2; exit 1; }
