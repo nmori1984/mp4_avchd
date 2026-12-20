@@ -24,7 +24,7 @@ ffmpeg と [tsMuxeR](https://github.com/justdan96/tsMuxer) を直接呼び出し
 ```
 git clone https://github.com/nmori1984/mp4_avchd.git
 cd mp4_avchd
-python setup_tools.py    # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します)
+python setup_tools.py    # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します。make があれば `make setup` で、次の開発用ツールもまとめて入ります)
 ```
 
 `setup_tools.py` は、tsMuxeR 公式リポジトリ (justdan96/tsMuxer、Apache-2.0) のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) をダウンロードして、`tsMuxeR.exe` だけを `tools/` に置きます。
@@ -163,6 +163,7 @@ AC3 のビット列は、multiAVCHD と同じ `faad` + `aften -b 128` を使っ�
 ## 開発・テスト
 
 ```
+make setup     # 環境構築 (初回だけ): tsMuxeR の取得 + ruff / pytest / numpy を pip で入れる
 make lint      # 構文チェック + ruff
 make test      # pytest。単体テスト + smoke + solfege (約 2 分)。実機は不要
 ```
@@ -170,7 +171,7 @@ make test      # pytest。単体テスト + smoke + solfege (約 2 分)。実機
 テストのスクリプトもすべて Python で、Git Bash などのシェルは要りません。
 
 - `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`python tests/lint.py` / `python -m pytest` を直接実行しても同じです。
-- `make lint` には ruff が、`make test` には pytest と numpy が必要です (どれもテスト用で、変換には不要です)。`pip install pytest numpy ruff` で入ります。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff が PATH に無ければ `python -m ruff`、`uvx` の順で探します。
+- `make lint` には ruff が、`make test` には pytest と numpy が必要です (どれもテスト用で、変換には不要です)。`make setup` (中身は `python setup_tools.py` と `python -m pip install ruff pytest numpy`) で入ります。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff が PATH に無ければ `python -m ruff`、`uvx` の順で探します。
   ```
   uv tool install ruff
   uv run --with pytest --with numpy make test
