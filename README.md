@@ -46,12 +46,11 @@ uv が PATH に無いときは、案内を出して止まります。別の場�
 
 `make run` は、`00.orig/` の mp4 を次の順で処理します。mp4 は、サブフォルダ名と、その中のファイル名の順に連結されます。
 
-1. 各 mp4 を 720x480 / 29.97fps の AVI (rawvideo + PCM、音量を `loudnorm` で正規化) に変換します (mp4 と同じフォルダに作ります)。
-2. AVI を連結して `work/output.mp4` を作り、各動画の開始時刻を `work/timecode.txt` に書きます。各チャプタの位置にはキーフレームを入れます。
+1. 各 mp4 の映像の長さからフレーム数を求め、各動画の開始時刻を `work/timecode.txt` に書きます。
+2. ffmpeg の concat フィルタで、mp4 から直接つないで `work/output.mp4` を作ります (中間ファイルなし、エンコードは 1 回)。各動画は 720x480 / 29.97fps に揃え、音量は動画ごとに `loudnorm` で正規化します。各チャプタの位置にはキーフレームを入れます。AC3 音声 (`work/audio.ac3`) も、同じ音声から直接作ります。
 3. `build_avchd.py` で `03.avchd/AVCHD` を作り、チャプタと出力ファイルを確認します。
-4. **3 が成功した場合だけ、1 で作った AVI を削除します** (入力の mp4 や `output.mp4` は削除しません)。
 
-途中で失敗すると非 0 で終了し、AVI は残ります。原因を直して同じコマンドで再実行できます (AVI は作り直します)。
+途中で失敗すると非 0 で終了します。原因を直して同じコマンドで再実行できます。
 
 フォルダは変数で変えられます。
 
@@ -63,7 +62,7 @@ make run INPUT=D:/videos/mp4 WORKDIR=D:/tmp/w OUTPUT=D:/out
 | 変数 | 意味 | 既定 |
 |---|---|---|
 | `INPUT` | mp4 のあるフォルダ。`INPUT/*/*.mp4`、無ければ `INPUT/*.mp4` | `00.orig` |
-| `WORKDIR` | `output.mp4` `avi.txt` `timecode.txt` を作る作業フォルダ (無ければ作る) | `work` |
+| `WORKDIR` | `output.mp4` `audio.ac3` `filter.txt` `timecode.txt` を作る作業フォルダ (無ければ作る) | `work` |
 | `OUTPUT` | 出力先。`OUTPUT/AVCHD` ができる | `03.avchd` |
 
 `00.orig/`、`work/`、`03.avchd/` は `.gitignore` 済みです。
@@ -79,7 +78,7 @@ make run INPUT=D:/videos/mp4 WORKDIR=D:/tmp/w OUTPUT=D:/out
 | 引数 | 環境変数 | 意味 | 既定 |
 |---|---|---|---|
 | `-i DIR` | `MP4_AVCHD_INPUT` | mp4 のあるフォルダ。`DIR/*/*.mp4`、無ければ `DIR/*.mp4` | `<作業>/00.orig` |
-| `-w DIR` または位置引数 | `MP4_AVCHD_WORKDIR` | `output.mp4` `avi.txt` `timecode.txt` を作る作業フォルダ (無ければ作る) | カレントフォルダ |
+| `-w DIR` または位置引数 | `MP4_AVCHD_WORKDIR` | `output.mp4` `audio.ac3` `filter.txt` `timecode.txt` を作る作業フォルダ (無ければ作る) | カレントフォルダ |
 | `-o DIR` | `MP4_AVCHD_OUTPUT` | 出力先。`DIR/AVCHD` ができる | `<作業>/03.avchd` |
 | (なし) | `MP4_AVCHD_NOW` | 作成日時を `YYYY-MM-DD,HH:MM:SS` で固定 (回帰テスト用) | 現在時刻 |
 | (なし) | `AVCHD_BUILD_OPTS` | `build_avchd.py` へ渡す追加オプション | なし |
@@ -108,17 +107,16 @@ python build_avchd.py output.mp4 timecode.txt 出力先 [--require-keyframes] [-
 
 multiAVCHD のログと出力ファイルを解析して、次の処理を再現しています。
 
-1. mp4 から映像を mkv に取り出す (ffmpeg)
-2. AAC から AC3 128kbps を作る (ffmpeg)
-3. `tsMuxeR --blu-ray` で BDMV (`.m2ts` / `.clpi` / `.mpls` / `index.bdmv` / `MovieObject.bdmv`) を作る。チャプタは `--custom-chapters` で渡す
-4. AVCHD 向けの後処理。これが無いとカーナビで「サポートされているデータがありません」と表示されます
+1. AC3 128kbps を作る (`convert.py` は loudnorm 後の音声から直接作ります。`build_avchd.py` だけを使うときは、mp4 の AAC から ffmpeg で作ります)
+2. `tsMuxeR --blu-ray` で BDMV (`.m2ts` / `.clpi` / `.mpls` / `index.bdmv` / `MovieObject.bdmv`) を作る。チャプタは `--custom-chapters` で渡す。映像は mp4 を直接渡します (tsMuxeR 2.7.0 は mp4 を読めます。mkv 経由と出力はバイト単位で同じ)
+3. AVCHD 向けの後処理。これが無いとカーナビで「サポートされているデータがありません」と表示されます
    - 全ファイルのバージョン文字列を `0200` から `0100` に変更
    - `CPI` に 94 バイトの固定拡張データを追加し、ClipInfo のアスペクト比を 16:9 (`0x30`) に揃える
    - `MPL` に `PLEX` 拡張 (作成日時、タイトル、チャプタ名 `HH:MM:SS`) を追加
    - `INDEX.BDM` と `MOVIEOBJ.BDM` は固定テンプレート (`INDEX.BDM` は日時のみ可変)
    - 8.3 形式のファイル名 (`.MTS` `.CPI` `.MPL` `.BDM`) にして `BACKUP/` にも同じものを置く
    - `IISVPL/00000.VPL` は `MPL` のコピー、`details.txt` を生成
-5. `AVCHDTN` (サムネイル DB) と `HDAVCTN` は、固定ファイルをコピー
+4. `AVCHDTN` (サムネイル DB) と `HDAVCTN` は、固定ファイルをコピー
 
 `templates/` の中身は、multiAVCHD が 30 秒・2 チャプタの動画から出力したファイルの一部です。サムネイルは別の動画のものなので、カーナビのメニュー画像は実際の映像と一致しませんが、再生には影響しません。
 
@@ -133,13 +131,14 @@ multiAVCHD のログと出力ファイルを解析して、次の処理を再現
 **キーフレーム。** カーナビは、チャプタの位置ではなく**その直前のキーフレーム**から再生を始めます。x264 の既定では、キーフレームは 250 フレーム (約 8.34 秒) ごとにしか入りません。クリップの頭がキーフレームでないと、チャプタは前のクリップの終わりに着地します (検証では最大 8 秒近く手前)。
 そこで `convert.py` は、最終のエンコードで各チャプタの位置に IDR フレームを強制的に入れます (`-force_key_frames`)。`build_avchd.py --require-keyframes` で、チャプタ位置にキーフレームが無いと失敗します。
 
-**タイムコード。** `timecodes.py` が、各 AVI の長さから開始位置を決めます。誤差が溜まらないようにしています。
-- 長さを整数のマイクロ秒として読み、整数のまま足します。浮動小数点は使いません。
-- 開始位置は、30000/1001 fps のフレーム格子の、最も近いフレーム位置に丸めます (ffmpeg の `fps` フィルタと同じです)。
-- ミリ秒表記にするときは切り上げます。切り捨てると、フレーム境界の手前 (前の動画の最後のコマ) にチャプタが置かれることがあるためです。丸めは各チャプタで 1 回だけで、後ろのチャプタほどずれることはありません。
-- `convert.py` は、合計の長さと `output.mp4` の映像の長さを突き合わせ、0.1 秒以上違えば AVI を残して中断します。
+**タイムコード。** `timecodes.py` が、各動画のフレーム数の合計から開始位置を決めます。誤差が溜まらないようにしています。
+- 各動画の長さ (ffprobe) を、30000/1001 fps の最も近いフレーム数にします (ffmpeg の `fps` フィルタと同じ丸め)。実際のエンコードでは、各動画をちょうどそのフレーム数にそろえます (足りなければ最後のコマを複製し、多ければ切ります)。開始位置はフレーム数の整数の合計なので、エンコード前に決まり、誤差も溜まりません。
+- ミリ秒表記にするときは切り上げます。切り捨てると、フレーム境界の手前 (前の動画の最後のコマ) にチャプタが置かれることがあるためです。
+- `convert.py` は、合計の長さと `output.mp4` の映像の長さを突き合わせ、0.1 秒以上違えば中断します。
 
-**音声の同期。** 各 AVI の音声は、映像より最大 1024 サンプル (約 21ms) 短くなります。連結のときにこの隙間を埋めないと、音声だけが前に詰まり、後ろのクリップほど音が映像より早くなります (20 クリップの検証では 20 本目で 155ms)。`convert.py` は、連結のときに `aresample=async=1:min_hard_comp=0.0001:first_pts=0` で、音声を映像側の時刻に合わせて隙間を無音で埋めます。残るずれは -17〜+6ms で、累積しません (AC3/AAC の 1 フレームは 21〜32ms)。
+**音声の同期。** 各動画の音声は、`loudnorm` のあとで映像と同じ長さ (フレーム数ぶん) にそろえてから連結します (短ければ無音で埋め、長ければ切ります)。音声だけが前に詰まらないので、後ろのクリップほど音が早くなることはありません。測定では、チャプタ位置での音のずれは -17〜+6ms で、累積しません (AC3/AAC の 1 フレームは 21〜32ms)。
+
+**音声の変換回数。** `loudnorm` のあと、AC3 への非可逆変換は 1 回だけです (AAC を経由しません)。`output.mp4` の AAC は確認用で、AVCHD には使いません。
 
 ### multiAVCHD の部品を使う (従来構成)
 
@@ -147,8 +146,8 @@ mkv への変換、AC3 の作成、tsMuxeR は、multiAVCHD 同梱のもので�
 
 | 部品 | 既定 | multiAVCHD 同梱の部品を使うとき |
 |---|---|---|
-| mp4 -> mkv | `ffmpeg -c copy` | `--mkv mkvmerge` |
-| AAC -> AC3 | `ffmpeg -c:a ac3 -b:a 128k` | `--audio aften` (faad + aften) |
+| mp4 -> mkv | しない (mp4 を直接渡す)。`--mkv ffmpeg` で `ffmpeg -c copy` | `--mkv mkvmerge` |
+| AAC -> AC3 (`build_avchd.py` 単体) | `ffmpeg -c:a ac3 -b:a 128k` | `--audio aften` (faad + aften) |
 | tsMuxeR | 2.7.0 (`tools/`) | `--tsmuxer C:\multiAVCHD\tools\tsMuxeR.exe` (1.10.6) |
 
 `MULTIAVCHD_TOOLS` (既定 `C:\multiAVCHD\tools`) は、この構成のときだけ使います。`convert.py` では `AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer ..."` で渡します。
@@ -215,7 +214,7 @@ make test         # pytest。単体テスト + smoke + solfege (約 2 分)。実
 | `tests/test_solfege.py` | ド・レ・ミ 20 クリップ (約 1 分) を AVCHD 化し、`tests/solfege_check.py` で各チャプタの映像・音・キーフレームの位置を測る |
 | `tests/test_regress.py` | 再生確認済みの出力とのバイト比較 (メンテナ向け。`make regress`。下記) |
 
-- `test_smoke.py` が確認すること: 成功時に AVI が消え、入力 mp4 は残る / `timecode.txt` が 0・約 20・約 45 秒で、合計が `output.mp4` の映像の長さと 1 フレーム以内で一致する / MPL のチャプタ名 / `build_avchd.py` を失敗させると非 0 で終わり AVI が残る / multiAVCHD が無い状態でも通る。環境変数 `BASELINE_REF=<git の ref>` を付けると、その版の `build_avchd.py` (multiAVCHD 同梱の部品を使う版に限る) の出力ともバイト比較します (multiAVCHD が必要)。
+- `test_smoke.py` が確認すること: 中間ファイル (AVI) を作らず、入力 mp4 が残る / `timecode.txt` が 0・約 20・約 45 秒で、合計が `output.mp4` の映像の長さと 1 フレーム以内で一致する / MPL のチャプタ名 / `build_avchd.py` を失敗させると非 0 で終わる / multiAVCHD が無い状態でも通る。環境変数 `BASELINE_REF=<git の ref>` を付けると、その版の `build_avchd.py` (multiAVCHD 同梱の部品を使う版に限る) の出力ともバイト比較します (multiAVCHD が必要)。
 - `solfege_check.py` が確認すること: すべてのチャプタ位置にキーフレームがある / 映像の頭がチャプタの直後 (0〜1 フレーム未満) / 音の頭がチャプタの ±40ms 以内 / 後ろのチャプタほどずれが増えない。
 - 実機でチャプタ送りを確認するためのド・レ・ミの AVCHD は、`python tests/solfege.py 作業フォルダ` で作れます (`作業フォルダ/out/AVCHD`)。
 
@@ -227,15 +226,15 @@ make test         # pytest。単体テスト + smoke + solfege (約 2 分)。実
 - 2 番目以降のチャプタでは、頭の約 0.1 秒間、前のクリップの終わりの音が鳴ります。PC での測定では、音の頭はチャプタの ±20ms 以内です。MTS 内で音声が映像より先に多重化されていて、カーナビがチャプタ位置のキーフレームから読み始めたとき、映像より早い時刻の音声も再生しているためと推測しています (未確認)。
 - 1 本のクリップ・1 タイトルのみです。ファイルが 4GB を超える場合の分割には対応していません。
 - サムネイルは固定です (上記)。
-- `convert.py` が作る AVI は、入力 mp4 と同じフォルダに一時的にできます。サイズが大きいので、入力フォルダに空きが必要です。
-- mp4 のファイル名に `'` が含まれると、`ffmpeg` の連結リストに書けないため `convert.py` は中断します。
+- mp4 のファイル名に `'` が含まれると `convert.py` は中断します。
+- `convert.py` は、全ての mp4 を 1 つの ffmpeg に入力します。数百本のような非常に多い場合は未検証です。
 - 入力 mp4 の音量は `loudnorm` で正規化されます。
 
 ## 免責とライセンス
 
 このスクリプト集は無保証です。作成した SD カードの再生は、お使いのカーナビ・SD カードで必ず確認してください。
 
-`convert.py` は、成功時に、その実行で作った AVI を削除します。入力の mp4 は削除しませんが、`-o` や `-w` に既存のフォルダを指定すると、中身が上書きされることがあります (`<出力>/AVCHD` は作り直します)。
+`convert.py` は入力の mp4 を削除しません。ただし、`-o` や `-w` に既存のフォルダを指定すると、中身が上書きされることがあります (`<出力>/AVCHD` は作り直します)。
 
 `templates/` には、multiAVCHD が出力したデータの一部が含まれます。tsMuxeR は同梱せず、`setup_tools.py` が公式リリース (justdan96/tsMuxer 2.7.0、Apache-2.0) から取得します。tsMuxeR の公式リポジトリは 2025 年 4 月にアーカイブされており、更新は止まっています。
 multiAVCHD 同梱の mkvmerge / faad / aften / tsMuxeR 1.10.6 は同梱しておらず、使う場合は各自の multiAVCHD から利用します。

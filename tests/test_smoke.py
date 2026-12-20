@@ -47,14 +47,13 @@ def smoke(tmp_path_factory):
     return w
 
 
-def test_avi_deleted_and_inputs_kept(smoke):
+def test_no_intermediate_files_and_inputs_kept(smoke):
     assert avis(smoke) == []
     assert all(os.path.isfile(os.path.join(smoke, p)) for p in ("in/a/20s.mp4", "in/a/25s.mp4", "in/b/30s.mp4"))
 
 
 def test_timecodes(smoke):
-    """0 / 20.0 / 45.9 秒 (各クリップの長さの合計。±0.1秒。合成映像はフレーム数が実データと少し違う)。全部 00:00:00 の事故も検出する。
-    厳密な値は AVI の実フレーム数で決まる (実データ相当の入力では 00:00:00.000 00:00:20.020 00:00:45.913)。"""
+    """0 / 20.0 / 45.9 秒 (各クリップの長さの合計。±0.1秒)。全部 00:00:00 の事故も検出する。"""
     t = [timecodes.parse(x) / 1000 for x in read_text(os.path.join(smoke, "work/timecode.txt")).split()]
     assert len(t) == 3
     assert t[0] == 0
@@ -84,16 +83,13 @@ def test_mpl_chapter_names(smoke):
         assert ("  " + tc.split(".")[0]).encode() in mpl, tc
 
 
-def test_failure_keeps_avis(smoke):
-    """tsMuxeR の場所を壊して build_avchd.py を失敗させると、非 0 で終わり AVI を残す。"""
-    try:
-        rc = run([sys.executable, CONVERT, "-i", "in", "-w", "work", "-o", "out2"], env={"AVCHD_TSMUXER": "C:\\nonexistent.exe"},
-                 log=os.path.join(smoke, "run2.log"), cwd=smoke)
-        assert rc != 0
-        assert len(avis(smoke)) == 3
-    finally:
-        for a in avis(smoke):
-            os.remove(a)
+def test_failure_exits_nonzero(smoke):
+    """tsMuxeR の場所を壊して build_avchd.py を失敗させると、非 0 で終わる。入力の mp4 はそのまま。"""
+    rc = run([sys.executable, CONVERT, "-i", "in", "-w", "work", "-o", "out2"], env={"AVCHD_TSMUXER": "C:\\nonexistent.exe"},
+             log=os.path.join(smoke, "run2.log"), cwd=smoke)
+    assert rc != 0
+    assert avis(smoke) == []
+    assert os.path.isfile(os.path.join(smoke, "in/a/20s.mp4"))
 
 
 @pytest.mark.skipif(not os.environ.get("BASELINE_REF"), reason="BASELINE_REF が未指定")
