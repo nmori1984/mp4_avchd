@@ -167,6 +167,7 @@ Python のパッケージ管理には [uv](https://docs.astral.sh/uv/) を使い
 ```
 make install/uv   # uv を入れる (winget)。入れたらターミナルを開き直す
 make setup        # 環境構築 (初回だけ): tsMuxeR の取得 + uv sync で .venv に開発用ツールを入れる
+                  # uv が PATH に無いと、最初に案内を出して止まる (make install/uv の後はターミナルを開き直す)
 make lint         # 構文チェック + ruff
 make test         # pytest。単体テスト + smoke + solfege (約 2 分)。実機は不要
 ```
