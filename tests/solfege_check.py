@@ -1,4 +1,4 @@
-"""solfege.sh の出力 (MTS) をデコードし、各クリップの先頭の時刻を測って、timecode.txt のチャプタ時刻と比べる。
+"""solfege.py の出力 (MTS) をデコードし、各クリップの先頭の時刻を測って、timecode.txt のチャプタ時刻と比べる。
 
     python tests/solfege_check.py <AVCHD フォルダ> <timecode.txt>
 
