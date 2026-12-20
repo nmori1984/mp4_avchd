@@ -16,7 +16,7 @@ install/uv:
 	winget install --id astral-sh.uv -e
 
 setup:
-	python -c "import shutil, sys; shutil.which('uv') or sys.exit('uv が見つかりません。make install/uv で入れて、ターミナルを開き直してから、もう一度 make setup を実行してください')"
+	python -c "import shutil, sys; shutil.which('uv') or sys.exit('uv not found. Run make install/uv, reopen the terminal, then run make setup again.')"
 	python setup_tools.py
 	uv sync
 
