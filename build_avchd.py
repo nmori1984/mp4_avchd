@@ -5,9 +5,9 @@
          [--audio aften|ffmpeg] [--mkv mkvmerge|ffmpeg] [--tsmuxer PATH] [--require-keyframes]
  --audio  AC3の作り方。ffmpeg=ffmpegのAC3エンコーダ(既定) / aften=multiAVCHD同梱のfaad+aften
  --mkv    mp4->mkv変換。ffmpeg=ffmpeg -c copy(既定) / mkvmerge=multiAVCHD同梱
- --tsmuxer tsMuxeR.exe の場所。省略時は 環境変数 AVCHD_TSMUXER、無ければ tools/tsMuxeR.exe (setup_tools.sh で取得)、
+ --tsmuxer tsMuxeR.exe の場所。省略時は 環境変数 AVCHD_TSMUXER、無ければ tools/tsMuxeR.exe (setup_tools.py で取得)、
           それも無ければ MULTIAVCHD_TOOLS 内 (従来の multiAVCHD 同梱版 1.10.6)
- --require-keyframes  チャプタ位置に映像のキーフレーム(IDR)が無いとき、警告ではなくエラーにする (convert.sh が指定)
+ --require-keyframes  チャプタ位置に映像のキーフレーム(IDR)が無いとき、警告ではなくエラーにする (convert.py が指定)
           カーナビはチャプタ位置の直前のキーフレームから再生を始めるため、無いと前のクリップの終わりから再生される
  multiAVCHD は --audio aften / --mkv mkvmerge を選んだときだけ必要(従来方式の再現用)
 OUTDIR/AVCHD/ ができる(SDカード直下にコピーするフォルダ)。
@@ -43,7 +43,7 @@ def find_tsmuxer():
     for c in (env, os.path.join(HERE, "tools", "tsMuxeR.exe"), os.path.join(TOOLS, "tsMuxeR.exe")):
         if c and os.path.isfile(c):
             return c
-    raise SystemExit("tsMuxeR.exe が見つかりません。bash setup_tools.sh で取得するか、--tsmuxer / AVCHD_TSMUXER で指定してください")
+    raise SystemExit("tsMuxeR.exe が見つかりません。python setup_tools.py で取得するか、--tsmuxer / AVCHD_TSMUXER で指定してください")
 
 
 def run(cmd):
@@ -172,7 +172,7 @@ def check_keyframes(mp4, chapters, require):
 
 
 def verify_output(root, chapters):
-    """生成物の最終確認。問題があれば SystemExit(非0)。convert.sh はこの成功後にだけ AVI を削除する。"""
+    """生成物の最終確認。問題があれば SystemExit(非0)。convert.py はこの成功後にだけ AVI を削除する。"""
     bdmv = os.path.join(root, "BDMV")
     need = [r"STREAM\00000.MTS", r"CLIPINF\00000.CPI", r"PLAYLIST\00000.MPL", "INDEX.BDM", "MOVIEOBJ.BDM"]
     paths = [os.path.join(bdmv, n) for n in need] + [os.path.join(bdmv, "BACKUP", n) for n in need[1:]]

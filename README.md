@@ -10,34 +10,34 @@ ffmpeg と [tsMuxeR](https://github.com/justdan96/tsMuxer) を直接呼び出し
 > - 映像: 720x480 / 29.97fps / H.264。入力は 720x480 に拡縮され、16:9 のフラグを付けます
 > - 音声: AC3 128kbps / 48kHz ステレオ
 > - チャプタ: 入力 mp4 1 本につき 1 つ (各動画の頭)
-> - Windows のみ (`tsMuxeR.exe` と Git Bash を使います)
+> - Windows のみ (`tsMuxeR.exe` を使います)
 
 ## 必要なもの
 
-- Windows と [Git for Windows](https://gitforwindows.org/) (Git Bash)
-- Python 3.10 以上 (標準ライブラリだけで動きます)
+- Windows
+- Python 3.10 以上 (標準ライブラリだけで動きます。シェルは不要です)
 - ffmpeg / ffprobe (PATH 上。`libx264` と `ac3` エンコーダを含むビルド)
 - tsMuxeR 2.7.0 (次の「セットアップ」で取得します)
 
 ## セットアップ
 
-```bash
+```
 git clone https://github.com/nmori1984/mp4_avchd.git
 cd mp4_avchd
-bash setup_tools.sh      # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します)
+python setup_tools.py    # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します)
 ```
 
-`setup_tools.sh` は、tsMuxeR 公式リポジトリ (justdan96/tsMuxer、Apache-2.0) のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) をダウンロードして、`tsMuxeR.exe` だけを `tools/` に置きます。
+`setup_tools.py` は、tsMuxeR 公式リポジトリ (justdan96/tsMuxer、Apache-2.0) のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) をダウンロードして、`tsMuxeR.exe` だけを `tools/` に置きます。
 別の場所の tsMuxeR を使う場合は、`--tsmuxer PATH` か環境変数 `AVCHD_TSMUXER` で指定します。
 
 ## 使い方
 
-作業フォルダを作り、変換したい mp4 を `00.orig/<好きな名前のフォルダ>/` に置いて、作業フォルダで `convert.sh` を実行します。
+作業フォルダを作り、変換したい mp4 を `00.orig/<好きな名前のフォルダ>/` に置いて、作業フォルダで `convert.py` を実行します。
 
-```bash
+```
 mkdir work && cd work
 mkdir -p 00.orig/1 && cp /path/to/*.mp4 00.orig/1/
-bash /path/to/mp4_avchd/convert.sh
+python /path/to/mp4_avchd/convert.py
 ```
 
 mp4 は、サブフォルダ名と、その中のファイル名の順に連結されます。次の順で処理します。
@@ -63,10 +63,10 @@ mp4 は、サブフォルダ名と、その中のファイル名の順に連結�
 | (なし) | `MP4_AVCHD_NOW` | 作成日時を `YYYY-MM-DD,HH:MM:SS` で固定 (回帰テスト用) | 現在時刻 |
 | (なし) | `AVCHD_BUILD_OPTS` | `build_avchd.py` へ渡す追加オプション | なし |
 
-```bash
-bash /path/to/mp4_avchd/convert.sh /d/videos/work                          # 作業フォルダだけ指定
-bash /path/to/mp4_avchd/convert.sh -i /d/videos/mp4 -w /d/tmp/w -o /d/out   # 入力・作業・出力を別々に指定
-MP4_AVCHD_INPUT=/d/videos/mp4 bash /path/to/mp4_avchd/convert.sh            # 環境変数で指定
+```
+python convert.py D:\videos\work                            # 作業フォルダだけ指定
+python convert.py -i D:\videos\mp4 -w D:\tmp\w -o D:\out     # 入力・作業・出力を別々に指定
+set MP4_AVCHD_INPUT=D:\videos\mp4 && python convert.py        # 環境変数で指定 (cmd.exe)
 ```
 
 相対パスで指定した `-i` と `-o` は、コマンドを実行した場所が基準です。
@@ -110,15 +110,15 @@ multiAVCHD のログと出力ファイルを解析して、次の処理を再現
 ### チャプタの仕組み
 
 **キーフレーム。** カーナビは、チャプタの位置ではなく**その直前のキーフレーム**から再生を始めます。x264 の既定では、キーフレームは 250 フレーム (約 8.34 秒) ごとにしか入りません。クリップの頭がキーフレームでないと、チャプタは前のクリップの終わりに着地します (検証では最大 8 秒近く手前)。
-そこで `convert.sh` は、最終のエンコードで各チャプタの位置に IDR フレームを強制的に入れます (`-force_key_frames`)。`build_avchd.py --require-keyframes` で、チャプタ位置にキーフレームが無いと失敗します。
+そこで `convert.py` は、最終のエンコードで各チャプタの位置に IDR フレームを強制的に入れます (`-force_key_frames`)。`build_avchd.py --require-keyframes` で、チャプタ位置にキーフレームが無いと失敗します。
 
-**タイムコード。** `make_timecodes.sh` が、各 AVI の長さから開始位置を決めます。誤差が溜まらないようにしています。
+**タイムコード。** `timecodes.py` が、各 AVI の長さから開始位置を決めます。誤差が溜まらないようにしています。
 - 長さを整数のマイクロ秒として読み、整数のまま足します。浮動小数点は使いません。
 - 開始位置は、30000/1001 fps のフレーム格子の、最も近いフレーム位置に丸めます (ffmpeg の `fps` フィルタと同じです)。
 - ミリ秒表記にするときは切り上げます。切り捨てると、フレーム境界の手前 (前の動画の最後のコマ) にチャプタが置かれることがあるためです。丸めは各チャプタで 1 回だけで、後ろのチャプタほどずれることはありません。
-- `convert.sh` は、合計の長さと `output.mp4` の映像の長さを突き合わせ、0.1 秒以上違えば AVI を残して中断します。
+- `convert.py` は、合計の長さと `output.mp4` の映像の長さを突き合わせ、0.1 秒以上違えば AVI を残して中断します。
 
-**音声の同期。** 各 AVI の音声は、映像より最大 1024 サンプル (約 21ms) 短くなります。連結のときにこの隙間を埋めないと、音声だけが前に詰まり、後ろのクリップほど音が映像より早くなります (20 クリップの検証では 20 本目で 155ms)。`convert.sh` は、連結のときに `aresample=async=1:min_hard_comp=0.0001:first_pts=0` で、音声を映像側の時刻に合わせて隙間を無音で埋めます。残るずれは -17〜+6ms で、累積しません (AC3/AAC の 1 フレームは 21〜32ms)。
+**音声の同期。** 各 AVI の音声は、映像より最大 1024 サンプル (約 21ms) 短くなります。連結のときにこの隙間を埋めないと、音声だけが前に詰まり、後ろのクリップほど音が映像より早くなります (20 クリップの検証では 20 本目で 155ms)。`convert.py` は、連結のときに `aresample=async=1:min_hard_comp=0.0001:first_pts=0` で、音声を映像側の時刻に合わせて隙間を無音で埋めます。残るずれは -17〜+6ms で、累積しません (AC3/AAC の 1 フレームは 21〜32ms)。
 
 ### multiAVCHD の部品を使う (従来構成)
 
@@ -130,7 +130,7 @@ mkv への変換、AC3 の作成、tsMuxeR は、multiAVCHD 同梱のもので�
 | AAC -> AC3 | `ffmpeg -c:a ac3 -b:a 128k` | `--audio aften` (faad + aften) |
 | tsMuxeR | 2.7.0 (`tools/`) | `--tsmuxer C:\multiAVCHD\tools\tsMuxeR.exe` (1.10.6) |
 
-`MULTIAVCHD_TOOLS` (既定 `C:\multiAVCHD\tools`) は、この構成のときだけ使います。`convert.sh` では `AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer ..."` で渡します。
+`MULTIAVCHD_TOOLS` (既定 `C:\multiAVCHD\tools`) は、この構成のときだけ使います。`convert.py` では `AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer ..."` で渡します。
 AC3 のビット列は、multiAVCHD と同じ `faad` + `aften -b 128` を使っても、multiAVCHD の出力とは一致しませんでした (どちらも有効な AC3 128kbps で、再生には影響しません)。
 
 ## 動作確認
@@ -138,7 +138,7 @@ AC3 のビット列は、multiAVCHD と同じ `faad` + `aften -b 128` を使っ�
 | 項目 | 内容 |
 |---|---|
 | OS | Windows 11 Home 10.0.26300 |
-| シェル / Python | Git Bash、Python 3.10.10 |
+| Python | 3.10.10 |
 | ffmpeg | 2023-07-19 git-efa6cec759 (gyan.dev full build)。AC3 のバイト列はエンコーダのバージョンで変わります |
 | tsMuxeR | 2.7.0 (既定)。1.10.6 (multiAVCHD v4.1 build 771 同梱) も確認 |
 | カーナビ | Panasonic CN-R300D |
@@ -167,8 +167,8 @@ make lint      # 構文チェック + ruff (Python) + shellcheck (シェル)
 make test      # ダミー動画での通し確認 (smoke) + ド・レ・ミ 20 クリップの測定 (solfege)。約 2 分。実機は不要
 ```
 
-- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`bash tests/lint.sh` / `bash tests/run_tests.sh` を直接実行しても同じです。
-- `make lint` には ruff と shellcheck が、`make test` には numpy が必要です (どれもテスト用で、変換には不要です)。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff / shellcheck が PATH に無ければ `uvx` 経由で探します。
+- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`bash tests/lint.sh` / `bash tests/run_tests.sh` (どちらも Git Bash が必要) を直接実行しても同じです。
+- `make lint` には ruff と shellcheck が、`make test` には numpy が必要です (どれもテスト用で、変換には不要です。テストのスクリプトは bash で書かれているので、Git for Windows の Git Bash も必要です)。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff / shellcheck が PATH に無ければ `uvx` 経由で探します。
   ```bash
   uv tool install ruff
   uv tool install shellcheck-py
@@ -179,7 +179,8 @@ make test      # ダミー動画での通し確認 (smoke) + ド・レ・ミ 20 
 `make test` の内容 (個別にも実行できます):
 
 ```bash
-bash tests/smoke.sh 作業フォルダ       # ダミーの mp4 3 本 (20.0 秒 / 25.9 秒 / 30.8 秒、29.97 / 23.976 / 29.97fps) から convert.sh を通しで実行 (約 20 秒)
+python tests/test_timecodes.py        # タイムコード計算の単体テスト
+bash tests/smoke.sh 作業フォルダ       # ダミーの mp4 3 本 (20.0 秒 / 25.9 秒 / 30.8 秒、29.97 / 23.976 / 29.97fps) から convert.py を通しで実行 (約 20 秒)
 bash tests/solfege.sh 作業フォルダ     # ド・レ・ミ 20 クリップ (約 1 分) -> AVCHD。実機のチャプタ送りの確認用
 python tests/solfege_check.py 作業フォルダ/out/AVCHD 作業フォルダ/work/timecode.txt   # その出力をデコードして、各チャプタの映像・音・キーフレームの位置を測る
 ```
@@ -191,21 +192,21 @@ python tests/solfege_check.py 作業フォルダ/out/AVCHD 作業フォルダ/wo
 
 ## 制限
 
-- `build_avchd.py` は、タイトル名が `output` (入力ファイル名 `output.mp4`) であることを前提にしています。別名にすると `MPL` の長さフィールドがずれる可能性があります。`convert.sh` は常に `output.mp4` を使います。
+- `build_avchd.py` は、タイトル名が `output` (入力ファイル名 `output.mp4`) であることを前提にしています。別名にすると `MPL` の長さフィールドがずれる可能性があります。`convert.py` は常に `output.mp4` を使います。
 - 2 番目以降のチャプタでは、頭の約 0.1 秒間、前のクリップの終わりの音が鳴ります。PC での測定では、音の頭はチャプタの ±20ms 以内です。MTS 内で音声が映像より先に多重化されていて、カーナビがチャプタ位置のキーフレームから読み始めたとき、映像より早い時刻の音声も再生しているためと推測しています (未確認)。
 - 1 本のクリップ・1 タイトルのみです。ファイルが 4GB を超える場合の分割には対応していません。
 - サムネイルは固定です (上記)。
-- `convert.sh` が作る AVI は、入力 mp4 と同じフォルダに一時的にできます。サイズが大きいので、入力フォルダに空きが必要です。
-- mp4 のファイル名に `'` が含まれると、`ffmpeg` の連結リストに書けないため `convert.sh` は中断します。
+- `convert.py` が作る AVI は、入力 mp4 と同じフォルダに一時的にできます。サイズが大きいので、入力フォルダに空きが必要です。
+- mp4 のファイル名に `'` が含まれると、`ffmpeg` の連結リストに書けないため `convert.py` は中断します。
 - 入力 mp4 の音量は `loudnorm` で正規化されます。
 
 ## 免責とライセンス
 
 このスクリプト集は無保証です。作成した SD カードの再生は、お使いのカーナビ・SD カードで必ず確認してください。
 
-`convert.sh` は、成功時に、その実行で作った AVI を削除します。入力の mp4 は削除しませんが、`-o` や `-w` に既存のフォルダを指定すると、中身が上書きされることがあります (`<出力>/AVCHD` は作り直します)。
+`convert.py` は、成功時に、その実行で作った AVI を削除します。入力の mp4 は削除しませんが、`-o` や `-w` に既存のフォルダを指定すると、中身が上書きされることがあります (`<出力>/AVCHD` は作り直します)。
 
-`templates/` には、multiAVCHD が出力したデータの一部が含まれます。tsMuxeR は同梱せず、`setup_tools.sh` が公式リリース (justdan96/tsMuxer 2.7.0、Apache-2.0) から取得します。tsMuxeR の公式リポジトリは 2025 年 4 月にアーカイブされており、更新は止まっています。
+`templates/` には、multiAVCHD が出力したデータの一部が含まれます。tsMuxeR は同梱せず、`setup_tools.py` が公式リリース (justdan96/tsMuxer 2.7.0、Apache-2.0) から取得します。tsMuxeR の公式リポジトリは 2025 年 4 月にアーカイブされており、更新は止まっています。
 multiAVCHD 同梱の mkvmerge / faad / aften / tsMuxeR 1.10.6 は同梱しておらず、使う場合は各自の multiAVCHD から利用します。
 
 このリポジトリは [Apache License 2.0](LICENSE) です。

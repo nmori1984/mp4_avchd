@@ -1,5 +1,5 @@
 #!/bin/bash
-# ダミー mp4 (20.0秒 29.97fps / 25.9秒 23.976fps / 30.8秒 29.97fps。実データの先頭3本を切り出した条件を合成映像で再現) を作り、convert.sh を最初から最後まで実行して確認する (数十秒で終わる)。
+# ダミー mp4 (20.0秒 29.97fps / 25.9秒 23.976fps / 30.8秒 29.97fps。実データの先頭3本を切り出した条件を合成映像で再現) を作り、convert.py を最初から最後まで実行して確認する (数十秒で終わる)。
 #   bash tests/smoke.sh [作業フォルダ(省略時は一時フォルダ)]
 # 環境変数 BASELINE_REF=main のように git の ref を渡すと、その版の build_avchd.py の出力と、同じ output.mp4 でバイト比較する。
 set -u
@@ -17,8 +17,9 @@ mk 20.0 in/a/20s.mp4 440; mk 25.9 in/a/25s.mp4 660 24000/1001; mk 30.8 in/b/30s.
 
 NOW=2026-12-20,12:00:00
 # multiAVCHD が無い状態でも通ることを確認する (MULTIAVCHD_TOOLS を存在しない場所にする)
+export PYTHONIOENCODING=utf-8  # ログを grep するため、出力の文字コードを固定する
 export MULTIAVCHD_TOOLS='C:\nonexistent'
-MP4_AVCHD_NOW=$NOW bash "$HERE/convert.sh" -i in -w work -o out > run.log 2>&1 && ok "convert.sh 成功" || { ng "convert.sh 失敗 (run.log)"; tail -5 run.log; exit 1; }
+MP4_AVCHD_NOW=$NOW python "$HERE/convert.py" -i in -w work -o out > run.log 2>&1 && ok "convert.py 成功" || { ng "convert.py 失敗 (run.log)"; tail -5 run.log; exit 1; }
 
 [ -z "$(find in -name '*.avi')" ] && ok "AVI を削除した" || ng "AVI が残っている"
 [ -f in/a/20s.mp4 ] && [ -f in/a/25s.mp4 ] && [ -f in/b/30s.mp4 ] && ok "入力 mp4 は残っている" || ng "入力 mp4 が消えた"
@@ -37,7 +38,7 @@ labels_ok=1; for t in $(cat work/timecode.txt); do grep -aq "  ${t%.*}" out/AVCH
 cat out/AVCHD/details.txt
 
 # 失敗時は AVI を残す (tsMuxeR の場所を壊して build_avchd.py を失敗させる)
-rm -rf out2; AVCHD_TSMUXER='C:\nonexistent.exe' bash "$HERE/convert.sh" -i in -w work -o out2 > run2.log 2>&1
+rm -rf out2; AVCHD_TSMUXER='C:\nonexistent.exe' python "$HERE/convert.py" -i in -w work -o out2 > run2.log 2>&1
 rc=$?; n=$(find in -name '*.avi' | wc -l)
 [ $rc -ne 0 ] && [ "$n" -eq 3 ] && ok "失敗時は非0で終了し AVI 3 個を残す" || ng "失敗時の動作が想定外 (rc=$rc, avi=$n)"
 find in -name '*.avi' -delete
@@ -47,7 +48,7 @@ if [ -n "${BASELINE_REF:-}" ]; then
   git -C "$HERE" show "$BASELINE_REF:build_avchd.py" > "$B"
   unset MULTIAVCHD_TOOLS  # 変更前の版は従来方式 (multiAVCHD 同梱ツール) で作る
   python "$B" work/output.mp4 work/timecode.txt base --now $NOW >/dev/null \
-    && MP4_AVCHD_NOW=$NOW AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer C:/multiAVCHD/tools/tsMuxeR.exe" bash "$HERE/convert.sh" -i in -w work2 -o out_legacy >/dev/null 2>&1 \
+    && MP4_AVCHD_NOW=$NOW AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer C:/multiAVCHD/tools/tsMuxeR.exe" python "$HERE/convert.py" -i in -w work2 -o out_legacy >/dev/null 2>&1 \
     && diff -r base/AVCHD out_legacy/AVCHD >/dev/null && ok "$BASELINE_REF の build_avchd.py の出力とバイト一致" || ng "$BASELINE_REF の出力と不一致"
   rm -f "$B"
 fi
