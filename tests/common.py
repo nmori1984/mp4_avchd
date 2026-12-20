@@ -9,27 +9,29 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 
-def run(cmd, env=None, log=None, check=True):
-    """コマンドを実行して終了コードを返す。log を指定すると、出力をそのファイルに書く (UTF-8)。"""
+def run(cmd, env=None, log=None, cwd=None):
+    """コマンドを実行して終了コードを返す。log を指定すると、出力をそのファイルに書く (UTF-8)。
+
+    env の値が None の環境変数は取り除く。
+    """
     full_env = dict(os.environ, PYTHONIOENCODING="utf-8", **(env or {}))
-    full_env = {k: v for k, v in full_env.items() if v is not None}  # 値が None の環境変数は取り除く
+    full_env = {k: v for k, v in full_env.items() if v is not None}
+    cmd = [str(c) for c in cmd]
     if log:
         with open(log, "wb") as f:
-            r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, env=full_env, check=False)
-    else:
-        r = subprocess.run(cmd, env=full_env, check=False)
-    if check and r.returncode:
-        raise SystemExit(f"失敗しました (終了コード {r.returncode}): {' '.join(map(str, cmd))}")
-    return r.returncode
+            return subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, env=full_env, cwd=cwd, check=False).returncode
+    return subprocess.run(cmd, env=full_env, cwd=cwd, check=False).returncode
+
+
+def ffmpeg(*args, cwd=None):
+    rc = run(["ffmpeg", "-v", "error", "-y", *args], cwd=cwd)
+    if rc:
+        raise RuntimeError(f"ffmpeg が失敗しました (終了コード {rc}): {' '.join(map(str, args))}")
 
 
 def read_text(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
-
-
-def ffmpeg(*args):
-    run(["ffmpeg", "-v", "error", "-y", *args])
 
 
 def tree(root):
@@ -50,21 +52,3 @@ def same_tree(a, b, ignore=()):
         ta.pop(p, None)
         tb.pop(p, None)
     return ta == tb
-
-
-class Checker:
-    """OK / NG を表示して、NG があったかを覚える。"""
-
-    def __init__(self):
-        self.failed = False
-
-    def ok(self, msg):
-        print(f"OK    {msg}")
-
-    def ng(self, msg):
-        print(f"NG    {msg}")
-        self.failed = True
-
-    def check(self, cond, ok_msg, ng_msg=None):
-        (self.ok if cond else self.ng)(ok_msg if cond or ng_msg is None else ng_msg)
-        return cond

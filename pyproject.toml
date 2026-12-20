@@ -3,10 +3,10 @@ name = "mp4-avchd"
 version = "0.1.0"
 description = "MP4 to AVCHD (chapters) converter for car navigation"
 requires-python = ">=3.10"
-dependencies = []  # 標準ライブラリのみ。テスト用の solfege_check.py だけ numpy を使う (dev グループ)
+dependencies = []  # 標準ライブラリのみ。テスト用に pytest と numpy (dev グループ)
 
 [dependency-groups]
-dev = ["ruff", "numpy"]
+dev = ["ruff", "numpy", "pytest"]
 
 [tool.ruff]
 line-length = 140
@@ -14,3 +14,7 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

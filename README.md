@@ -164,32 +164,33 @@ AC3 のビット列は、multiAVCHD と同じ `faad` + `aften -b 128` を使っ�
 
 ```
 make lint      # 構文チェック + ruff
-make test      # ダミー動画での通し確認 (単体テスト + smoke + solfege)。約 2 分。実機は不要
+make test      # pytest。単体テスト + smoke + solfege (約 2 分)。実機は不要
 ```
 
 テストのスクリプトもすべて Python で、Git Bash などのシェルは要りません。
 
-- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`python tests/lint.py` / `python tests/run_tests.py` を直接実行しても同じです。
-- `make lint` には ruff が、`make test` には numpy が必要です (どちらもテスト用で、変換には不要です)。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff が PATH に無ければ `python -m ruff`、`uvx` の順で探します。
+- `make` が無い場合 (Windows には既定で入っていません): cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。make を使わず、`python tests/lint.py` / `python -m pytest` を直接実行しても同じです。
+- `make lint` には ruff が、`make test` には pytest と numpy が必要です (どれもテスト用で、変換には不要です)。`pip install pytest numpy ruff` で入ります。[uv](https://docs.astral.sh/uv/) を使う場合は次のとおりです。`make lint` は、ruff が PATH に無ければ `python -m ruff`、`uvx` の順で探します。
   ```
   uv tool install ruff
-  uv run --with numpy make test
+  uv run --with pytest --with numpy make test
   ```
-- 設定は `pyproject.toml` (ruff の設定と開発用の依存 `dev` グループ) にあります。
+- 設定は `pyproject.toml` (ruff と pytest の設定、開発用の依存 `dev` グループ) にあります。
 
-`make test` の内容 (個別にも実行できます):
+`make test` が実行するテスト (個別には `python -m pytest tests/test_smoke.py` のように実行できます):
 
-```
-python tests/test_timecodes.py        # タイムコード計算の単体テスト
-python tests/smoke.py 作業フォルダ     # ダミーの mp4 3 本 (20.0 秒 / 25.9 秒 / 30.8 秒、29.97 / 23.976 / 29.97fps) から convert.py を通しで実行 (約 20 秒)
-python tests/solfege.py 作業フォルダ   # ド・レ・ミ 20 クリップ (約 1 分) -> AVCHD。実機のチャプタ送りの確認用
-python tests/solfege_check.py 作業フォルダ/out/AVCHD 作業フォルダ/work/timecode.txt   # その出力をデコードして、各チャプタの映像・音・キーフレームの位置を測る
-```
+| ファイル | 内容 |
+|---|---|
+| `tests/test_timecodes.py` | タイムコード計算の単体テスト (外部ツール不要) |
+| `tests/test_smoke.py` | ダミーの mp4 3 本 (20.0 秒 / 25.9 秒 / 30.8 秒、29.97 / 23.976 / 29.97fps) から `convert.py` を通しで実行 (約 20 秒) |
+| `tests/test_solfege.py` | ド・レ・ミ 20 クリップ (約 1 分) を AVCHD 化し、`tests/solfege_check.py` で各チャプタの映像・音・キーフレームの位置を測る |
+| `tests/test_regress.py` | 再生確認済みの出力とのバイト比較 (メンテナ向け。`make regress`。下記) |
 
-- `smoke.py` が確認すること: 成功時に AVI が消え、入力 mp4 は残る / `timecode.txt` が 0・約 20・約 45 秒で、合計が `output.mp4` の映像の長さと 1 フレーム以内で一致する / MPL のチャプタ名 / `build_avchd.py` を失敗させると非 0 で終わり AVI が残る / multiAVCHD が無い状態でも通る。環境変数 `BASELINE_REF=<git の ref>` を付けると、その版の `build_avchd.py` (multiAVCHD 同梱の部品を使う版に限る) の出力ともバイト比較します (multiAVCHD が必要)。
+- `test_smoke.py` が確認すること: 成功時に AVI が消え、入力 mp4 は残る / `timecode.txt` が 0・約 20・約 45 秒で、合計が `output.mp4` の映像の長さと 1 フレーム以内で一致する / MPL のチャプタ名 / `build_avchd.py` を失敗させると非 0 で終わり AVI が残る / multiAVCHD が無い状態でも通る。環境変数 `BASELINE_REF=<git の ref>` を付けると、その版の `build_avchd.py` (multiAVCHD 同梱の部品を使う版に限る) の出力ともバイト比較します (multiAVCHD が必要)。
 - `solfege_check.py` が確認すること: すべてのチャプタ位置にキーフレームがある / 映像の頭がチャプタの直後 (0〜1 フレーム未満) / 音の頭がチャプタの ±40ms 以内 / 後ろのチャプタほどずれが増えない。
+- 実機でチャプタ送りを確認するためのド・レ・ミの AVCHD は、`python tests/solfege.py 作業フォルダ` で作れます (`作業フォルダ/out/AVCHD`)。
 
-**回帰テスト (`make regress`)**: 再生確認済みの出力とバイト比較する、メンテナ向けのテストです。比較対象 (multiAVCHD で作った出力など) はこのリポジトリに含まれないので、環境変数 `T30` (30 秒版) と `CHILD` (44 分版) で場所を指定します (必要なファイルは `tests/regress.py` の先頭を見てください)。
+**回帰テスト (`make regress`)**: 再生確認済みの出力とバイト比較する、メンテナ向けのテストです。比較対象 (multiAVCHD で作った出力など) はこのリポジトリに含まれないので、環境変数 `T30` (30 秒版) と `CHILD` (44 分版) で場所を指定します (必要なファイルは `tests/test_regress.py` の先頭を見てください)。
 
 ## 制限
 

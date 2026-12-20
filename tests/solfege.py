@@ -19,16 +19,13 @@ FONT = "C\\:/Windows/Fonts/arial.ttf"  # ffmpeg のフィルタ内の書き方 (
 
 
 def build(w, now="2026-12-20,18:00:00"):
-    """作業フォルダ w に、ド・レ・ミ 20 クリップの AVCHD (w/out/AVCHD) を作る。"""
+    """作業フォルダ w に、ド・レ・ミ 20 クリップの AVCHD (w/out/AVCHD) と w/work/timecode.txt を作る。"""
     w = os.path.abspath(w)
     os.makedirs(w, exist_ok=True)
-    os.chdir(w)
     for d in ("in", "work", "out"):
-        shutil.rmtree(d, ignore_errors=True)
-    if os.path.exists("master.mp4"):
-        os.remove("master.mp4")
-    os.makedirs("in/solfege")
-    os.makedirs("work")
+        shutil.rmtree(os.path.join(w, d), ignore_errors=True)
+    os.makedirs(os.path.join(w, "in", "solfege"))
+    os.makedirs(os.path.join(w, "work"))
 
     # 22 秒のマスター (映像と音を ド/レ/ミ の区間ごとに作ってつなぐ)
     inputs = []
@@ -38,25 +35,26 @@ def build(w, now="2026-12-20,18:00:00"):
         inputs += ["-f", "lavfi", "-i", f"sine=f={freq}:r=48000:d={sec}"]
     ffmpeg(*inputs, "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v];[3:a][4:a][5:a]concat=n=3:v=0:a=1,volume=4[a]",
            "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-ac", "2", "-ar", "48000", "master.mp4")
+           "-c:a", "aac", "-ac", "2", "-ar", "48000", "master.mp4", cwd=w)
 
     for i, sec in enumerate(DURATIONS, 1):
         n = f"{i:02d}"
         ffmpeg("-i", "master.mp4", "-t", str(sec),
                "-vf", f"drawtext=fontfile='{FONT}':text='{n}':fontsize=120:fontcolor=white:x=30:y=20",
                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-ar", "48000",
-               f"in/solfege/{n}.mp4")
+               f"in/solfege/{n}.mp4", cwd=w)
 
+    log = os.path.join(w, "convert.log")
     rc = run([sys.executable, os.path.join(HERE, "convert.py"), "-i", "in", "-w", "work", "-o", "out"],
-             env={"MP4_AVCHD_NOW": os.environ.get("MP4_AVCHD_NOW", now)}, log="convert.log", check=False)
+             env={"MP4_AVCHD_NOW": os.environ.get("MP4_AVCHD_NOW", now)}, log=log, cwd=w)
     if rc:
-        print(read_text("convert.log")[-2000:])
-        raise SystemExit(1)
-    print(f"作成: {w}/out/AVCHD")
-    print(" ".join(read_text("work/timecode.txt").split()))
+        raise RuntimeError("convert.py が失敗しました:\n" + read_text(log)[-2000:])
+    return w
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("使い方: python tests/solfege.py 作業フォルダ")
-    build(sys.argv[1])
+    out = build(sys.argv[1])
+    print(f"作成: {out}/out/AVCHD")
+    print(" ".join(read_text(os.path.join(out, "work", "timecode.txt")).split()))
