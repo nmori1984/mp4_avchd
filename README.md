@@ -12,53 +12,74 @@ ffmpeg と [tsMuxeR](https://github.com/justdan96/tsMuxer) を直接呼び出し
 > - チャプタ: 入力 mp4 1 本につき 1 つ (各動画の頭)
 > - Windows のみ (`tsMuxeR.exe` を使います)
 
-## 必要なもの
+## クイックスタート
+
+基本は、次の 3 つのコマンドです。
+
+```
+make install/uv    # uv (Python のパッケージ管理) を入れる。入れたらターミナルを開き直す
+make setup         # 環境構築: tsMuxeR 2.7.0 の取得 + 開発・テスト用ツールの導入 (初回だけ)
+make run           # 00.orig/ の mp4 を連結して、チャプタ付きの AVCHD を 03.avchd/AVCHD に作る
+```
+
+手順:
+
+1. 必要なものを用意します (次の節)。
+2. `git clone https://github.com/nmori1984/mp4_avchd.git` して、そのフォルダに移ります。
+3. `make install/uv` を実行し、ターミナルを開き直します。
+4. `make setup` を実行します (初回だけ)。
+5. 変換したい mp4 を `00.orig/<好きな名前のフォルダ>/` に置きます (例: `00.orig/1/a.mp4`、`00.orig/1/b.mp4`)。
+6. `make run` を実行します。できた `03.avchd/AVCHD` を、SD カードのルートにフォルダごとコピーしてください。
+
+### 必要なもの
 
 - Windows
-- Python 3.10 以上 (標準ライブラリだけで動きます。シェルは不要です)
+- Python 3.10 以上 (変換は標準ライブラリだけで動きます)
 - ffmpeg / ffprobe (PATH 上。`libx264` と `ac3` エンコーダを含むビルド)
-- tsMuxeR 2.7.0 (次の「セットアップ」で取得します)
+- make: 無ければ cmd.exe で `winget install --id ezwinports.make -e` を実行し、ターミナルを開き直します。
+- uv と tsMuxeR 2.7.0: 上の `make install/uv` と `make setup` で入ります。
 
-## セットアップ
-
-```
-git clone https://github.com/nmori1984/mp4_avchd.git
-cd mp4_avchd
-python setup_tools.py    # tsMuxeR 2.7.0 を tools/ に取得 (SHA256 を確認します。`make setup` なら、uv が要りますが、開発用ツールもまとめて入ります)
-```
-
-`setup_tools.py` は、tsMuxeR 公式リポジトリ (justdan96/tsMuxer、Apache-2.0) のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) をダウンロードして、`tsMuxeR.exe` だけを `tools/` に置きます。
-別の場所の tsMuxeR を使う場合は、`--tsmuxer PATH` か環境変数 `AVCHD_TSMUXER` で指定します。
+`make setup` の中身は、`python setup_tools.py` (tsMuxeR 公式リポジトリ justdan96/tsMuxer、Apache-2.0 のリリース `tsMuxer-2.7.0-win64.zip` (約 1.5MB) を取得し、SHA256 を確認して、`tsMuxeR.exe` だけを `tools/` に置く) と、`uv sync` (開発・テスト用の ruff / pytest / numpy を `.venv` に入れる) です。
+uv が PATH に無いときは、案内を出して止まります。別の場所の tsMuxeR を使う場合は、`--tsmuxer PATH` か環境変数 `AVCHD_TSMUXER` で指定します。
 
 ## 使い方
 
-作業フォルダを作り、変換したい mp4 を `00.orig/<好きな名前のフォルダ>/` に置いて、作業フォルダで `convert.py` を実行します。
-
-```
-mkdir work && cd work
-mkdir -p 00.orig/1 && cp /path/to/*.mp4 00.orig/1/
-python /path/to/mp4_avchd/convert.py
-```
-
-mp4 は、サブフォルダ名と、その中のファイル名の順に連結されます。次の順で処理します。
+`make run` は、`00.orig/` の mp4 を次の順で処理します。mp4 は、サブフォルダ名と、その中のファイル名の順に連結されます。
 
 1. 各 mp4 を 720x480 / 29.97fps の AVI (rawvideo + PCM、音量を `loudnorm` で正規化) に変換します (mp4 と同じフォルダに作ります)。
-2. AVI を連結して `output.mp4` を作り、各動画の開始時刻を `timecode.txt` に書きます。各チャプタの位置にはキーフレームを入れます。
+2. AVI を連結して `work/output.mp4` を作り、各動画の開始時刻を `work/timecode.txt` に書きます。各チャプタの位置にはキーフレームを入れます。
 3. `build_avchd.py` で `03.avchd/AVCHD` を作り、チャプタと出力ファイルを確認します。
 4. **3 が成功した場合だけ、1 で作った AVI を削除します** (入力の mp4 や `output.mp4` は削除しません)。
 
 途中で失敗すると非 0 で終了し、AVI は残ります。原因を直して同じコマンドで再実行できます (AVI は作り直します)。
 
-できた `03.avchd/AVCHD` を、SD カードのルートにフォルダごとコピーしてください。
+フォルダは変数で変えられます。
 
-### フォルダの指定
+```
+make run INPUT=D:/videos/mp4 OUTPUT=D:/out
+make run INPUT=D:/videos/mp4 WORKDIR=D:/tmp/w OUTPUT=D:/out
+```
 
-引数 > 環境変数 > 既定 の順で決まります。
+| 変数 | 意味 | 既定 |
+|---|---|---|
+| `INPUT` | mp4 のあるフォルダ。`INPUT/*/*.mp4`、無ければ `INPUT/*.mp4` | `00.orig` |
+| `WORKDIR` | `output.mp4` `avi.txt` `timecode.txt` を作る作業フォルダ (無ければ作る) | `work` |
+| `OUTPUT` | 出力先。`OUTPUT/AVCHD` ができる | `03.avchd` |
+
+`00.orig/`、`work/`、`03.avchd/` は `.gitignore` 済みです。
+
+### make を使わずに実行する
+
+`make run` は `uv run python convert.py -i 00.orig -w work -o 03.avchd` と同じです。uv も make も使わず、`python convert.py` を直接実行することもできます (標準ライブラリだけで動きます)。
+
+### convert.py のオプション
+
+`convert.py` の引数と環境変数です。引数 > 環境変数 > 既定 の順で決まります (`make run` は引数 `-i` `-w` `-o` を渡します)。
 
 | 引数 | 環境変数 | 意味 | 既定 |
 |---|---|---|---|
 | `-i DIR` | `MP4_AVCHD_INPUT` | mp4 のあるフォルダ。`DIR/*/*.mp4`、無ければ `DIR/*.mp4` | `<作業>/00.orig` |
-| `-w DIR` または位置引数 | `MP4_AVCHD_WORKDIR` | `output.mp4` `avi.txt` `timecode.txt` を作る作業フォルダ | カレントフォルダ |
+| `-w DIR` または位置引数 | `MP4_AVCHD_WORKDIR` | `output.mp4` `avi.txt` `timecode.txt` を作る作業フォルダ (無ければ作る) | カレントフォルダ |
 | `-o DIR` | `MP4_AVCHD_OUTPUT` | 出力先。`DIR/AVCHD` ができる | `<作業>/03.avchd` |
 | (なし) | `MP4_AVCHD_NOW` | 作成日時を `YYYY-MM-DD,HH:MM:SS` で固定 (回帰テスト用) | 現在時刻 |
 | (なし) | `AVCHD_BUILD_OPTS` | `build_avchd.py` へ渡す追加オプション | なし |

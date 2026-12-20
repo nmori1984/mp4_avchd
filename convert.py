@@ -4,7 +4,7 @@
   python convert.py [-i 入力フォルダ] [-w 作業フォルダ] [-o 出力フォルダ] [作業フォルダ]
 
   -i / 環境変数 MP4_AVCHD_INPUT    mp4 のあるフォルダ。<入力>/*/*.mp4、無ければ <入力>/*.mp4 (既定: <作業>/00.orig)
-  -w / 環境変数 MP4_AVCHD_WORKDIR  作業フォルダ。output.mp4 / avi.txt / timecode.txt をここに作る (既定: カレントフォルダ)
+  -w / 環境変数 MP4_AVCHD_WORKDIR  作業フォルダ (無ければ作る)。output.mp4 / avi.txt / timecode.txt をここに作る (既定: カレントフォルダ)
   -o / 環境変数 MP4_AVCHD_OUTPUT   出力フォルダ。<出力>/AVCHD ができる (既定: <作業>/03.avchd)
   環境変数 MP4_AVCHD_NOW=YYYY-MM-DD,HH:MM:SS  作成日時の固定 (回帰テスト用)
   環境変数 AVCHD_BUILD_OPTS  build_avchd.py へ渡す追加オプション (例: "--audio aften --mkv mkvmerge")
@@ -117,8 +117,7 @@ def main(argv=None):
         os.makedirs(output_dir, exist_ok=True)
         output_dir = absolute(output_dir)
     if args.workdir:
-        if not os.path.isdir(args.workdir):
-            fail(f"作業フォルダがありません: {args.workdir}")
+        os.makedirs(args.workdir, exist_ok=True)
         os.chdir(args.workdir)
     input_dir = input_dir or "00.orig"  # 指定が無ければ、作業フォルダ内の 00.orig (相対パスのまま) と 03.avchd
     output_dir = output_dir or "03.avchd"

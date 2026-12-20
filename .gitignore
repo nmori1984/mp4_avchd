@@ -6,3 +6,6 @@ __pycache__/
 *.MTS
 tools/
 .venv/
+00.orig/
+work/
+03.avchd/
