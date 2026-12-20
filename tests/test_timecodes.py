@@ -44,3 +44,10 @@ def test_start_positions_and_total():
 def test_rounding_does_not_accumulate():
     starts, _ = t.chapter_starts_ms([33_366_667] * 1000)
     assert max(abs(s - i * 33_366.667) for i, s in enumerate(starts)) < 34  # 1 フレーム未満
+
+
+def test_frames_and_starts_from_frames():
+    assert t.frames_from_us(20_000_000) == 599  # 599.4 -> 599 (四捨五入。ffmpeg の fps フィルタの出力フレーム数と同じ)
+    starts, total = t.chapter_starts_from_frames([600, 776, 923])
+    assert (starts, total) == ([0, 20_020, 45_913], 2299)
+    assert t.frames_to_us(600) == 20_020_000

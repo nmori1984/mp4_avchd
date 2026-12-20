@@ -2,9 +2,9 @@
 """MP4 + チャプタ -> multiAVCHD(Panasonic SDHC NTSCモード)互換のAVCHDを tsMuxeR 直接実行で作る。
 
 使い方: python build_avchd.py output.mp4 timecode.txt OUTDIR [--ac3 file] [--now YYYY-MM-DD,HH:MM:SS]
-         [--audio aften|ffmpeg] [--mkv mkvmerge|ffmpeg] [--tsmuxer PATH] [--require-keyframes]
+         [--audio aften|ffmpeg] [--mkv none|ffmpeg|mkvmerge] [--tsmuxer PATH] [--require-keyframes]
  --audio  AC3の作り方。ffmpeg=ffmpegのAC3エンコーダ(既定) / aften=multiAVCHD同梱のfaad+aften
- --mkv    mp4->mkv変換。ffmpeg=ffmpeg -c copy(既定) / mkvmerge=multiAVCHD同梱
+ --mkv    mp4->mkv変換。none=変換せず tsMuxeR に mp4 を直接渡す(既定) / ffmpeg=ffmpeg -c copy / mkvmerge=multiAVCHD同梱
  --tsmuxer tsMuxeR.exe の場所。省略時は 環境変数 AVCHD_TSMUXER、無ければ tools/tsMuxeR.exe (setup_tools.py で取得)、
           それも無ければ MULTIAVCHD_TOOLS 内 (従来の multiAVCHD 同梱版 1.10.6)
  --require-keyframes  チャプタ位置に映像のキーフレーム(IDR)が無いとき、警告ではなくエラーにする (convert.py が指定)
@@ -215,6 +215,8 @@ def make_ac3(mp4, audio, work):
 
 
 def make_mkv(mp4, mkv_tool, work):
+    if mkv_tool == "none":  # tsMuxeR 2.7.0 は mp4 を直接読める (mkv 経由と出力はバイト単位で同じ)
+        return mp4
     mkv = os.path.join(work, "output_new.mkv")
     if mkv_tool == "mkvmerge":  # multiAVCHD と同じ
         run([TOOLS + r"\mkvmerge.exe", "-o", mkv, mp4])
@@ -283,7 +285,7 @@ def parse_args(argv):
     p.add_argument("--ac3", help="AC3 音声を直接指定する")
     p.add_argument("--now", help="作成日時 YYYY-MM-DD,HH:MM:SS (回帰テスト用)")
     p.add_argument("--audio", choices=("ffmpeg", "aften"), default="ffmpeg")
-    p.add_argument("--mkv", choices=("ffmpeg", "mkvmerge"), default="ffmpeg")
+    p.add_argument("--mkv", choices=("none", "ffmpeg", "mkvmerge"), default="none")
     p.add_argument("--tsmuxer", help="tsMuxeR.exe の場所")
     p.add_argument("--require-keyframes", action="store_true")
     return p.parse_args(argv)
