@@ -101,6 +101,9 @@ def main():
     if "--now" in a:
         dt = datetime.datetime.strptime(a[a.index("--now") + 1], "%Y-%m-%d,%H:%M:%S")
     chapters = [l.strip() for l in open(tc) if l.strip()]
+    secs = [sum(float(x) * m for x, m in zip(c.split(":"), (3600, 60, 1))) for c in chapters]
+    if not chapters or secs[0] != 0 or any(b <= a for a, b in zip(secs, secs[1:])):
+        raise SystemExit("invalid chapters in %s (先頭は0、以降は単調増加が必要): %s" % (tc, chapters))
     mp4 = os.path.abspath(mp4)
     work = tempfile.mkdtemp(prefix="avchdwork_")
     w = lambda n: os.path.join(work, n)

@@ -36,7 +36,7 @@ python build_avchd.py output.mp4 timecode.txt 出力先 [--ac3 ファイル] [--
 
 ## 必要なもの
 
-- Windows + Git Bash (`bc` コマンドが `make_timecodes.sh` に必要)
+- Windows + Git Bash
 - Python 3
 - ffmpeg / ffprobe (PATH 上)
 - [multiAVCHD](http://www.multiavchd.com/) のインストール (`C:\multiAVCHD\tools` の `tsMuxeR.exe` `mkvmerge.exe` `faad.exe` `aften.exe` を利用)

@@ -46,7 +46,8 @@ do
             -of default=noprint_wrappers=1:nokey=1 "$file")
 
   # offsetを更新
-  offset=$(echo "$offset + $duration" | bc)
+  if [ -z "$duration" ]; then echo "ffprobe failed: $file" >&2; exit 1; fi
+  offset=$(awk -v a="$offset" -v b="$duration" 'BEGIN{printf "%.6f", a+b}')
 
 done < "$file_list"
 
