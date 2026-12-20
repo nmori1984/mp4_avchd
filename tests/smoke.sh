@@ -1,7 +1,7 @@
 #!/bin/bash
 # ダミー mp4 (20.0秒 29.97fps / 25.9秒 23.976fps / 30.8秒 29.97fps。実データの先頭3本を切り出した条件を合成映像で再現) を作り、convert.py を最初から最後まで実行して確認する (数十秒で終わる)。
 #   bash tests/smoke.sh [作業フォルダ(省略時は一時フォルダ)]
-# 環境変数 BASELINE_REF=main のように git の ref を渡すと、その版の build_avchd.py の出力と、同じ output.mp4 でバイト比較する。
+# 環境変数 BASELINE_REF=main のように git の ref を渡すと、その版の build_avchd.py (--audio / --mkv / --tsmuxer を持つ版) の出力と、同じ output.mp4 でバイト比較する。
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 W="${1:-$(mktemp -d)}"; mkdir -p "$W"; cd "$W" || exit 1
@@ -47,8 +47,10 @@ if [ -n "${BASELINE_REF:-}" ]; then
   B="$HERE/_baseline_build_avchd.py"  # templates/ と同じ場所に一時的に置く
   git -C "$HERE" show "$BASELINE_REF:build_avchd.py" > "$B"
   unset MULTIAVCHD_TOOLS  # 変更前の版は従来方式 (multiAVCHD 同梱ツール) で作る
-  python "$B" work/output.mp4 work/timecode.txt base --now $NOW >/dev/null \
-    && MP4_AVCHD_NOW=$NOW AVCHD_BUILD_OPTS="--audio aften --mkv mkvmerge --tsmuxer C:/multiAVCHD/tools/tsMuxeR.exe" python "$HERE/convert.py" -i in -w work2 -o out_legacy >/dev/null 2>&1 \
+  LEGACY="--audio aften --mkv mkvmerge --tsmuxer C:/multiAVCHD/tools/tsMuxeR.exe"
+  # shellcheck disable=SC2086  # LEGACY は複数のオプション
+  python "$B" work/output.mp4 work/timecode.txt base --now $NOW $LEGACY >/dev/null \
+    && MP4_AVCHD_NOW=$NOW AVCHD_BUILD_OPTS="$LEGACY" python "$HERE/convert.py" -i in -w work2 -o out_legacy >/dev/null 2>&1 \
     && diff -r base/AVCHD out_legacy/AVCHD >/dev/null && ok "$BASELINE_REF の build_avchd.py の出力とバイト一致" || ng "$BASELINE_REF の出力と不一致"
   rm -f "$B"
 fi
